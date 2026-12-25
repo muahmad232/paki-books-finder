@@ -1,0 +1,11 @@
+{
+  "name": "domutils",
+  "version": "4.1.2-compat.1",
+  "private": true,
+  "description": "Compatibility bridge: patched domutils plus legacy domhandler predicate re-exports used by cheerio-select 2",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js", "require": "./index.cjs" }
+  },
+  "dependencies": { "domutils-patched": "npm:domutils@4.1.2", "domhandler": "^5.0.3" }
+}

@@ -1,0 +1,19 @@
+@base = http://localhost:4000
+
+### Liveness
+GET {{base}}/health/live
+
+### Dependency readiness
+GET {{base}}/health/ready
+
+### Sources and validation notes
+GET {{base}}/api/v1/stores
+
+### Start a real search (makes public retailer requests)
+POST {{base}}/api/v1/searches
+Content-Type: application/json
+
+{"query":"Atomic Habits","storeIds":["bookcorner"],"availability":"in_stock"}
+
+### Convenience search. Follow links.results or links.events from the response.
+GET {{base}}/api/v1/search?q=1984&stores=bookcorner&availability=all

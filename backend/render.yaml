@@ -1,0 +1,35 @@
+# Blueprint path: backend/render.yaml when this folder lives inside a repository.
+# Database and Redis are external services; enter their connection strings as secrets.
+services:
+  - type: web
+    name: pakistan-books-api
+    runtime: node
+    rootDir: backend
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
+    preDeployCommand: npm run db:migrate:production
+    startCommand: npm start
+    healthCheckPath: /health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: SERVICE_ROLE
+        value: standalone
+      - key: REQUIRE_DATABASE
+        value: "true"
+      - key: REQUIRE_REDIS
+        value: "true"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: CRAWLER_USER_AGENT
+        sync: false
+      - key: ADMIN_API_KEY
+        generateValue: true
