@@ -114,13 +114,59 @@ async function noOverflow(page: Page) {
     ),
   ).toBeTruthy();
 }
+test("landing page introduces KitabKhoj and leads into search", async ({
+  page,
+}, testInfo) => {
+  await mock(page);
+  const submitted: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") submitted.push(request.url());
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: /A whole country/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  if (testInfo.project.name === "mobile")
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(
+    page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Home", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  if (testInfo.project.name === "mobile")
+    await page.getByRole("button", { name: "Close navigation" }).click();
+  await noOverflow(page);
+  await page.screenshot({
+    path: `test-results/landing-${testInfo.project.name}.png`,
+    fullPage: true,
+  });
+  expect(submitted).toEqual([]);
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await noOverflow(page);
+  }
+  await page
+    .getByRole("link", { name: "Find your next book", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/find$/);
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await page.goBack();
+  await page
+    .locator(".reading-path")
+    .filter({ hasText: "Atomic Habits" })
+    .click();
+  await expect(page).toHaveURL(/\/search\?q=Atomic%20Habits/);
+  await expect(page.locator(".offer-card")).toHaveCount(1);
+});
+
 test("reading room, search, progressive results and stock filters", async ({
   page,
 }, testInfo) => {
   await mock(page);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/find");
   await expect(
     page.getByRole("heading", { name: /Your next read/ }),
   ).toBeVisible();

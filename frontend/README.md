@@ -15,7 +15,8 @@ Open http://localhost:5173. Run the existing Express backend separately on port 
 
 ## Pages and behaviour
 
-- `/`: home, title/author/ISBN search and suggested search links.
+- `/`: landing page introducing KitabKhoj, with reading suggestions and links into search.
+- `/find`: reading room, title/author/ISBN search and suggested search links.
 - `/search?q=...`: shareable search, live SSE results, 5-second polling fallback, source selection, stock/format/store filters and PKR price sorting.
 - `/bookstores`: directory loaded from the API, with searchable/default/experimental states.
 - `/how-it-works`: search explanation and FAQs.

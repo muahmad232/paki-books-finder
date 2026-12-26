@@ -33,6 +33,7 @@ import {
   sourceLabels,
 } from "./lib";
 import { ReadingWindow } from "./ReadingWindow";
+import { LandingPage } from "./LandingPage";
 import type { Catalog, Offer } from "./types";
 
 type CatalogState = ReturnType<typeof useCatalog>;
@@ -84,8 +85,11 @@ function Header() {
         aria-label="Main navigation"
         className={open ? "nav is-open" : "nav"}
       >
+        <NavLink to="/" end>
+          Home
+        </NavLink>
         <NavLink
-          to="/"
+          to="/find"
           end
           className={({ isActive }) =>
             isActive || pathname === "/search" ? "active" : ""
@@ -863,7 +867,7 @@ function BookstoresPage({ state }: { state: CatalogState }) {
       )}
       <div className="directory-cta">
         <h2>Know what you’re looking for?</h2>
-        <Link className="button primary" to="/">
+        <Link className="button primary" to="/find">
           Find a book <ArrowRight size={16} />
         </Link>
       </div>
@@ -943,7 +947,7 @@ function HowPage() {
       </section>
       <div className="directory-cta">
         <h2>Your next story is out there.</h2>
-        <Link to="/" className="button primary">
+        <Link to="/find" className="button primary">
           Let’s find it <ArrowRight size={16} />
         </Link>
       </div>
@@ -978,7 +982,7 @@ function PageEffects() {
   const location = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = `${location.pathname === "/search" ? "Find a book" : location.pathname === "/bookstores" ? "Bookstores" : location.pathname === "/how-it-works" ? "How it works" : "One search. More shelves."} — KitabKhoj`;
+    document.title = `${["/search", "/find"].includes(location.pathname) ? "Find a book" : location.pathname === "/bookstores" ? "Bookstores" : location.pathname === "/how-it-works" ? "How it works" : "One search. More shelves."} — KitabKhoj`;
   }, [location.pathname, location.search]);
   return null;
 }
@@ -994,7 +998,8 @@ export function App() {
       <main id="main">
         <PageEffects />
         <Routes>
-          <Route path="/" element={<Home state={state} />} />
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/find" element={<Home state={state} />} />
           <Route
             path="/search"
             element={<SearchPage catalog={state.catalog} />}
