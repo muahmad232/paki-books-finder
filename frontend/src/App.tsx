@@ -380,7 +380,14 @@ function OfferCard({ offer }: { offer: Offer }) {
           {offer.availability === "in_stock" && <span className="status-dot" />}
           {availabilityLabels[offer.availability]}
         </span>
-        <p className="offer-price">{priceLabel(offer)}</p>
+        <p className="offer-price">
+          {offer.metadata?.priceKind === "list"
+            ? "List price: "
+            : offer.metadata?.priceKind === "from"
+              ? "From "
+              : ""}
+          {priceLabel(offer)}
+        </p>
         <p className="offer-meta">
           {[offer.binding, offer.language].filter(Boolean).join(" · ") ||
             "Edition details at store"}
@@ -683,6 +690,20 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             <ChevronDown size={13} />
           </div>
         </div>
+        {busy && (
+          <p className="fine-print">
+            Faster stores appear first. Slower stores may take a few minutes,
+            including a paced retry when the store is busy.
+          </p>
+        )}
+        {stock && offers.some((offer) => offer.availability !== "in_stock") && (
+          <p className="fine-print" style={{ marginBottom: "18px" }}>
+            Other stock statuses were also found.{" "}
+            <button className="text-button" onClick={() => setStock(false)}>
+              Show all returned listings <ArrowRight size={13} />
+            </button>
+          </p>
+        )}
         {filtered.length > 0 && (
           <div className="offers-grid">
             {filtered.map((o) => (

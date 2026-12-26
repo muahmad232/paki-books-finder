@@ -1,10 +1,11 @@
 export type Availability = 'in_stock' | 'out_of_stock' | 'preorder' | 'backorder' | 'print_on_demand' | 'unknown';
-export type ConnectorKind = 'bookcorner' | 'shopify' | 'discover';
+export type ConnectorKind = 'bookcorner' | 'shopify' | 'discover' | 'readings';
 export interface Store {
   id: string; name: string; origin: string; connector: ConnectorKind;
   enabled: boolean; defaultSelected: boolean;
   verification: 'initial_verified' | 'partial' | 'experimental' | 'restricted';
   note: string;
+  priority?: number;
 }
 export interface Offer {
   id: string; storeId: string; storeName: string; title: string; author: string | null;

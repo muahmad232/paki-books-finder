@@ -84,7 +84,7 @@ export function useSearch(query: string, storeIds: string[], attempt: number) {
     }
     async function poll(id: string) {
       if (controller.signal.aborted) return;
-      if (Date.now() - started > 240_000) {
+      if (Date.now() - started > 1_200_000) {
         fail(new Error("timeout"));
         return;
       }

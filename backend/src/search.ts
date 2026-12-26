@@ -58,10 +58,12 @@ export class SearchService {
   }
   async start(input: SearchInput): Promise<{ job: SearchJob; reused: boolean }> {
     if (this.stopping) throw new Error('Service is shutting down');
-    const waiting = this.queue ? await this.queue.getWaitingCount() : this.local.length;
+    const counts = this.queue ? await this.queue.getJobCounts('wait', 'prioritized') : null;
+    const waiting = counts ? (counts.wait ?? 0) + (counts.prioritized ?? 0) : this.local.length;
     if (waiting + input.storeIds.length > this.config.MAX_PENDING_TASKS) throw new Error('Search queue is at capacity');
-    const query = input.query.trim().replace(/\s+/g, ' '), ids = [...new Set(input.storeIds)].sort();
-    const fingerprint = digest(JSON.stringify([searchIdentity(query), ids, input.availability]));
+    const query = input.query.trim().replace(/\s+/g, ' '), ids = [...new Set(input.storeIds)].sort((a,b) =>
+      (storeById.get(a)?.priority ?? 50) - (storeById.get(b)?.priority ?? 50) || a.localeCompare(b));
+    const fingerprint = digest(JSON.stringify(['v2', searchIdentity(query), [...ids].sort(), input.availability]));
     const sharedKey = `shared:${fingerprint}`, lock = randomUUID();
     const existing = await this.state.get<string>(sharedKey);
     if (existing && !input.refresh) { const job = await this.get(existing); if (job && job.state !== 'completed') return { job, reused: true }; }
@@ -84,7 +86,7 @@ export class SearchService {
       await this.state.put(sharedKey, id, this.config.JOB_TTL_SECONDS);
       const tasks = ids.map(storeId => ({ jobId: id, storeId, query, refresh: input.refresh }));
       try {
-        if (this.queue) await this.queue.addBulk(tasks.map(data => ({ name: 'search-store', data, opts: { jobId: `${id}-${data.storeId}` } })));
+        if (this.queue) await this.queue.addBulk(tasks.map(data => ({ name: 'search-store', data, opts: { jobId: `${id}-${data.storeId}`, priority: storeById.get(data.storeId)?.priority ?? 50 } })));
         else { this.local.push(...tasks); this.pump(); }
       } catch {
         for (const task of tasks) await this.state.finish(id, { storeId: task.storeId, status: 'error', offers: [], durationMs: 0, checkedAt: now, cached: false, message: 'Search queue unavailable' });
@@ -102,7 +104,7 @@ export class SearchService {
   }
   private async run(task: SearchTask) {
     const started = Date.now(), store = storeById.get(task.storeId)!;
-    const cacheKey = `result:${store.id}:${digest(searchIdentity(task.query))}`;
+    const cacheKey = `result:v2:${store.id}:${digest(searchIdentity(task.query))}`;
     let result: SourceResult;
     const cached = task.refresh ? null : await this.state.get<SourceResult>(cacheKey);
     if (cached) result = { ...cached, cached: true };
@@ -118,9 +120,10 @@ export class SearchService {
           checkedAt: new Date().toISOString(), cached: false, message: sourceError.message, retryAt: sourceError.retryAt };
       }
     }
+    // Publish before durable bookkeeping so database latency cannot hide a fast result.
+    await this.state.finish(task.jobId, result);
     try { await this.database.record(task.jobId, task.query, result); }
     catch { this.logger.error({ storeId: store.id }, 'Could not persist source result'); }
-    await this.state.finish(task.jobId, result);
   }
   get(id: string) { return this.state.get<SearchJob>(`job:${id}`); }
   view(job: SearchJob) {

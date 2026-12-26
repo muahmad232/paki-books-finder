@@ -23,6 +23,14 @@ const catalog = {
       id: "readings",
       name: "Readings",
       origin: "https://readings.com.pk",
+      enabled: true,
+      defaultSelected: false,
+      verification: "partial",
+    },
+    {
+      id: "darussalam",
+      name: "Darussalam Pakistan",
+      origin: "https://darussalam.pk",
       enabled: false,
       defaultSelected: false,
       verification: "restricted",
@@ -219,7 +227,8 @@ test("navigation, directory and source selection work without overflow", async (
   await noOverflow(page);
   await page.goto("/search?q=Atomic+Habits");
   await page.getByRole("button", { name: "Choose bookstores" }).click();
-  await expect(page.getByLabel("Readings")).toBeDisabled();
+  await expect(page.getByLabel("Readings")).toBeEnabled();
+  await expect(page.getByLabel("Darussalam Pakistan")).toBeDisabled();
   await page.getByLabel("Liberty Books").uncheck();
   await page
     .getByRole("button", { name: "Search 1 bookstore", exact: true })
@@ -281,4 +290,51 @@ test("polling fallback completes when streaming fails", async ({ page }) => {
   await page.goto("/search?q=Atomic+Habits");
   await expect(page.locator(".offer-card")).toHaveCount(1, { timeout: 12_000 });
   await expect(page.getByText("2 of 2 bookstores checked")).toBeVisible();
+});
+
+test("Readings list prices and unconfirmed stock remain explicit", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.route("**/api/v1/searches", (route) =>
+    route.fulfill({
+      status: 202,
+      json: {
+        ...complete,
+        offers: [
+          {
+            ...offer,
+            storeId: "readings",
+            storeName: "Readings",
+            url: "https://readings.com.pk/book/1393401",
+            price: "4295.00",
+            metadata: {
+              extraction: "public_storefront_json",
+              priceKind: "list",
+            },
+          },
+          {
+            ...offer,
+            id: "unconfirmed",
+            storeId: "vanguard",
+            storeName: "Vanguard Books",
+            availability: "unknown",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/search?q=Atomic+Habits");
+  await expect(
+    page.getByText("List price: Rs. 4,295", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".offer-card")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Show all returned listings" })
+    .click();
+  await expect(
+    page.getByText("Stock unconfirmed", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".offer-card")).toHaveCount(2);
+  await noOverflow(page);
 });

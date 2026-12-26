@@ -34,7 +34,7 @@ export function matchScore(query: string, title: string, author: string | null, 
   if (q === t) return 1;
   const tokens = q.split(' '), target = new Set(`${t} ${a}`.split(' '));
   const ratio = tokens.filter(token => target.has(token)).length / tokens.length;
-  return ratio === 1 ? 0.95 : ratio >= 0.8 ? 0.8 : 0;
+  return ratio === 1 ? (t.startsWith(`${q} `) ? 0.98 : 0.95) : ratio >= 0.8 ? 0.8 : 0;
 }
 export function availability(raw: string): Availability {
   const text = raw.toLowerCase().replace(/[_-]/g, ' ');

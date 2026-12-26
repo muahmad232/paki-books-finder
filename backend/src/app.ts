@@ -11,7 +11,7 @@ import { storeById, stores } from './stores.js';
 
 const searchSchema = z.object({
   query: z.string().trim().min(2).max(240).refine(v => !/[\u0000-\u001f\u007f]/.test(v), 'Control characters are not allowed'),
-  storeIds: z.array(z.string().max(60)).min(1).max(24).optional(),
+  storeIds: z.array(z.string().max(60)).min(1).max(32).optional(),
   availability: z.enum(['in_stock', 'all']).default('in_stock'),
   refresh: z.boolean().default(false),
 }).strict();

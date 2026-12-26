@@ -8,8 +8,23 @@ import { safePublicUrl } from './normalize.js';
 
 type Policy = ReturnType<typeof parseRobots>;
 export class StoreHttp {
+  private loading = new Map<string, Promise<unknown>>();
   constructor(private config: Config, private state: State) {}
+  async memo<T>(key: string, seconds: number, loader: () => Promise<T>): Promise<T> {
+    const cached = await this.state.get<T>(key); if (cached) return cached;
+    const existing = this.loading.get(key); if (existing) return existing as Promise<T>;
+    const pending = loader().then(async value => { await this.state.put(key, value, seconds); return value; }).finally(() => this.loading.delete(key));
+    this.loading.set(key,pending); return pending;
+  }
   async html(store: Store, target: string, signal: AbortSignal): Promise<string> {
+    return this.content(store, target, signal, false);
+  }
+  async json(store: Store, target: string, signal: AbortSignal): Promise<unknown> {
+    const body = await this.content(store, target, signal, true);
+    try { return JSON.parse(body); }
+    catch { throw new SourceError('unsupported', 'Public storefront returned invalid JSON'); }
+  }
+  private async content(store: Store, target: string, signal: AbortSignal, json: boolean): Promise<string> {
     const safe = safePublicUrl(target, store.origin);
     if (!safe) throw new SourceError('unsupported', 'Off-origin or invalid source URL rejected');
     let policy = await this.state.get<Policy>(`robots:${store.id}`);
@@ -19,28 +34,38 @@ export class StoreHttp {
       await this.state.put(`robots:${store.id}`, policy, 21600);
     }
     if (!robotsAllows(policy, new URL(safe))) throw new SourceError('robots_denied', 'Source robots.txt excludes this route');
-    return this.request(store, safe, signal, false, policy.delay, policy);
+    for (let attempt = 0; ; attempt++) {
+      try { return await this.request(store, safe, signal, false, policy.delay, policy, json); }
+      catch (error) {
+        const wait = error instanceof SourceError && error.status === 'rate_limited' && error.retryAt ? Date.parse(error.retryAt) - Date.now() : NaN;
+        if (attempt || !Number.isFinite(wait) || wait < 0 || wait > this.config.SOURCE_RETRY_WAIT_MS || signal.aborted) throw error;
+        try { await delay(wait + 100, undefined, { signal }); }
+        catch { throw error; }
+      }
+    }
   }
-  private async request(store: Store, url: string, signal: AbortSignal, robots: boolean, crawlDelay: number, policy?: Policy): Promise<string> {
+  private async request(store: Store, url: string, signal: AbortSignal, robots: boolean, crawlDelay: number, policy?: Policy, json = false): Promise<string> {
     const token = randomUUID(), lockKey = `domain-lock:${store.id}`;
-    const activeSignal = AbortSignal.any([signal, AbortSignal.timeout(this.config.HTTP_TIMEOUT_MS)]);
+    // Waiting for another request/crawl delay must not consume the socket timeout.
+    let activeSignal = signal;
     let acquired = false;
     try {
       while (!acquired) {
         activeSignal.throwIfAborted();
         const cooldown = await this.state.get<number>(`cooldown:${store.id}`);
         if (cooldown && cooldown > Date.now()) throw new SourceError('rate_limited', 'Source is cooling down after HTTP 429', new Date(cooldown).toISOString());
-        acquired = await this.state.claim(lockKey, token, this.config.HTTP_TIMEOUT_MS + 5000);
+        acquired = await this.state.claim(lockKey, token, this.config.HTTP_TIMEOUT_MS + Math.max(this.config.DOMAIN_INTERVAL_MS, crawlDelay) + 5000);
         if (!acquired) await delay(150, undefined, { signal: activeSignal });
       }
       const next = await this.state.get<number>(`next:${store.id}`);
       if (next && next > Date.now()) await delay(next - Date.now(), undefined, { signal: activeSignal });
+      activeSignal = AbortSignal.any([signal, AbortSignal.timeout(this.config.HTTP_TIMEOUT_MS)]);
       let target = url;
       for (let redirects = 0; redirects <= 3; redirects++) {
         if (policy && !robotsAllows(policy, new URL(target))) throw new SourceError('robots_denied', 'Redirect destination excluded by robots.txt');
         const response = await fetch(target, { signal: activeSignal, redirect: 'manual', headers: {
           'user-agent': this.config.CRAWLER_USER_AGENT,
-          accept: 'text/html,application/xhtml+xml,text/plain;q=0.8',
+          accept: json ? 'application/json,text/plain;q=0.8' : 'text/html,application/xhtml+xml,text/plain;q=0.8',
           'accept-language': 'en,ur;q=0.8',
         } });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -71,7 +96,7 @@ export class StoreHttp {
         if (robots && [404, 410].includes(response.status)) { await response.body?.cancel(); return ''; }
         if (!response.ok) { await response.body?.cancel(); throw new SourceError(response.status === 403 && robots ? 'robots_denied' : 'error', `Source returned HTTP ${response.status}`); }
         const kind = response.headers.get('content-type') ?? '';
-        if (!/text\/|application\/(?:xhtml\+xml|xml)/i.test(kind)) { await response.body?.cancel(); throw new SourceError('unsupported', 'Unexpected source content type'); }
+        if (!/text\/|application\/(?:xhtml\+xml|xml|json)/i.test(kind)) { await response.body?.cancel(); throw new SourceError('unsupported', 'Unexpected source content type'); }
         const reader = response.body?.getReader(); if (!reader) throw new SourceError('error', 'Empty source response');
         const chunks: Uint8Array[] = []; let bytes = 0;
         while (true) { const { done, value } = await reader.read(); if (done) break; bytes += value.byteLength;

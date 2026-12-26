@@ -50,7 +50,7 @@ With Redis configured, the backend automatically uses:
 - Shared query/result caches and API rate limits.
 - Per-retailer request locks, pacing and 429 cooldowns.
 
-Every source task has one attempt. A retailer 429 is a visible `rate_limited` result, not an aggressive retry loop. Its `Retry-After` cooldown is preserved. No proxy rotation, CAPTCHA bypass or stealth browser code is included.
+Every queue task has one attempt. Within that task a public request can retry once after the retailer's `Retry-After`, up to `SOURCE_RETRY_WAIT_MS` and the overall `PER_STORE_BUDGET_MS`. Longer cooldowns remain visible as `rate_limited`. No proxy rotation, CAPTCHA bypass or stealth browser code is included.
 
 Do not run multiple independent memory-mode replicas. Use Redis for shared state. Redis is not the durable listing database; PostgreSQL is.
 
@@ -90,22 +90,28 @@ SSE events: `snapshot`, `complete`, `expired`, `unavailable`, `reconnect`. Each 
 
 ## Source coverage and limitations
 
-26 source entries are registered in [`src/stores.ts`](src/stores.ts): 24 enabled candidates and two disabled restricted sources. **Registration is not validation.**
+26 source entries are registered in [`src/stores.ts`](src/stores.ts): 25 enabled candidates and one disabled restricted source. Eleven sources are selected by default. **Registration is not validation.** [SOURCE_COVERAGE.md](SOURCE_COVERAGE.md) records the measured coverage and remaining failures.
 
-- **Book Corner:** initially verified live with positive/negative title queries, available/sold-out product pages, and English/Urdu editions. Not load-tested.
-- **Liberty:** structured product price/stock verified; initial search checks hit HTTP 429.
-- **SuperBooks / Books Turner:** Shopify storefront confirmed; rate limits prevented end-to-end validation.
-- **Latest backend live checks:** Book Corner returned Atomic Habits with author, PKR 1,199.00, paperback, a cover URL and explicit available status in about 6.3 seconds. Sang-e-meel returned one explicit no-match and a later 429. Ferozsons, Vanguard and Kitab Show returned 429. Paramount and Gufhtugu search routes were denied by their current robots rules. These are observations from one environment, not permanent site classifications. Paramount is therefore not selected by default.
-- **Other enabled sources:** experimental Shopify search or public GET-form discovery with JSON-LD/scoped HTML product parsing. Some will legitimately return `unsupported`, `robots_denied` or rate-limit errors.
-- **Readings:** disabled because its published robots policy disallows search and initial HTML lacked useful stock data.
-- **Darussalam:** disabled because its published terms restrict commercial/third-party use without permission.
-- Daraz and an unidentified “Bookchery” are not advertised as connectors.
+- **Readings:** enabled through the unauthenticated public catalogue JSON loaded by its own frontend. The web `/search` route is not fetched. Requests to the separately configured data origin check that origin's robots policy. PKR list prices are explicitly labelled; foreign cover prices and invented discount calculations are never substituted.
+- **Shopify stores:** matching search cards are parsed first, including scoped variant JSON, visible prices and variant-bound purchase controls. Confirmed card results do not require a product-page request. This avoids discarding results when a later detail request is rate-limited.
+- **WooCommerce and other public GET searches:** scoped result cards, JSON-LD and product HTML extraction. Unconfirmed stock remains unknown.
+- **Unsupported or robots-excluded search pages:** bounded lookup of allowed public product sitemaps, cached for six hours. Candidate product pages are verified before a listing is returned. A miss in a partial sitemap index is `unsupported`, never an exhaustive `no_match`.
+- **Darussalam:** remains disabled under the previously reviewed third-party-use restriction. Daraz and an unidentified “Bookchery” are not advertised as connectors.
 
-Public HTML is retrieved with a named user agent. Robots policies are checked and cached; unavailable robots files (except explicit 404/410) fail the check rather than assuming permission. All fetches stay on the source's configured origin; redirects to a changed domain require reviewing the registry. Search forms must be GET forms; no arbitrary URLs from clients are fetched. HTML response sizes, request time and candidate counts are bounded.
+Faster sources are queued before slower/experimental sources, including BullMQ priority jobs. Results stream as stores finish. Default limits are 20 seconds per network request and 120 seconds per store, with one bounded, paced retry. Existing `.env` overrides take precedence; update the non-secret settings from `.env.example` when upgrading. The frontend can keep watching for up to 20 minutes when a large source selection is queued.
 
-No browser automation is bundled: these HTTP connectors do not pretend to support JavaScript-only or access-challenged pages. A browser worker can be added for a genuinely necessary, allowed source later; it must not be a rate-limit workaround.
+Public requests use the configured named user agent. Robots policies, same-origin redirects, response limits and domain pacing remain enforced. The Readings catalogue uses an explicitly configured, code-defined public origin; clients cannot supply arbitrary fetch URLs. No account, cart, checkout or authenticated retailer requests are used. No browser dependency is needed for the implemented connectors.
 
-Searches are **bounded first-page discovery**, not exhaustive catalogue searches. Default: three candidate product pages per store. Title/author tokens and validated ISBNs are used conservatively; ISBN-10 converts to ISBN-13. Missing ISBNs, alternate spellings, variant metadata and Urdu transliteration remain imperfect. Unknown stock stays unknown. Never merge editions purely on title. Edition fields are retained on each offer instead of creating an incorrect canonical match.
+Searches are **bounded first-page discovery**, not exhaustive catalogue searches. The default is three matching listings or candidate product pages per store. Title/author tokens and validated ISBNs are matched conservatively; ISBN-10 converts to ISBN-13. Missing ISBNs, alternate spellings, variants and Urdu transliteration remain imperfect. Edition fields stay on individual offers. Unknown stock is never advertised as in stock.
+
+Re-run a public-source audit when deploying from a new network:
+
+```sh
+npm run audit:sources -- "Atomic Habits" --quick
+npm run audit:sources -- "Atomic Habits" --stores=readings,liberty,superbooks,bookcorner
+```
+
+`--quick` disables waits/retries and limits each source to 30 seconds for diagnosis. Normal searches use the configured longer budget. Audit results are written to ignored `artifacts/source-audit/latest.json`; credentials are not printed. Provider access and catalogue formats can change.
 
 ## Deployment
 

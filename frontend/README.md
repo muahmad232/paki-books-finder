@@ -24,6 +24,8 @@ Open http://localhost:5173. Run the existing Express backend separately on port 
 
 Listings are never fabricated. Missing covers get a typographic fallback. Missing prices and unconfirmed stock are labelled. By default only confirmed in-stock listings appear; users can include other statuses. Unreachable stores are shown separately from no-match searches. Retailer links open their original pages. No accounts or checkout are needed.
 
+Readings is enabled through its public storefront catalogue. Returned PKR list prices are labelled **List price**, and variable listing ranges are labelled **From**. A separate prompt reveals other stock statuses without treating them as confirmed stock. Faster sources can populate the page while slower ones retry; the client watches for up to 20 minutes for a large queued selection.
+
 ## Verification
 
 ```sh

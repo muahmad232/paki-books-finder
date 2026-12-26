@@ -20,7 +20,8 @@
     "db:migrate:production": "node dist/migrate.js",
     "check:connections": "tsx src/check-connections.ts",
     "check:infrastructure": "tsx src/verify-infrastructure.ts",
-    "audit:store": "tsx src/audit-store.ts"
+    "audit:store": "tsx src/audit-store.ts",
+    "audit:sources": "tsx src/audit-sources.ts"
   },
   "overrides": {
     "domutils": "$domutils",

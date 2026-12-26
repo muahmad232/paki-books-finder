@@ -27,7 +27,7 @@ test('HTTP API validates sources, streams results, caches and distinguishes fail
     assert.equal((await request(app).get('/health/ready')).status, 200);
     assert.equal((await request(app).get('/api/v1/stores')).body.stores.length, 26);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'a' })).status, 400);
-    assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', storeIds: ['readings'] })).status, 400);
+    assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', storeIds: ['darussalam'] })).status, 400);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', refresh: true })).status, 403);
     const input = { query: 'Atomic Habits', storeIds: ['bookcorner', 'superbooks', 'booksturner'] };
     const start = await request(app).post('/api/v1/searches').send(input); assert.equal(start.status, 202);

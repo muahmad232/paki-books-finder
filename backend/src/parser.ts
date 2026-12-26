@@ -125,7 +125,7 @@ export function searchCandidates(html: string, store: Store, query: string, limi
   scope.find('a[href]').each((_i, element) => {
     const href = safePublicUrl($(element).attr('href'), store.origin); if (!href) return;
     const url = new URL(href);
-    if (!/\/(?:products?|book)\/[^/]+\/?$/i.test(url.pathname) || /\/collections\/.*\/products\//.test(url.pathname)) return;
+    if (!/\/(?:products?|book)\/[^/]+\/?$|\.html$/i.test(url.pathname) || /\/collections\/.*\/products\//.test(url.pathname)) return;
     const text = clean($(element).text()) || clean($(element).find('img').attr('alt'));
     const score = matchScore(query, text, null, null);
     const canonical = `${url.origin}${url.pathname}`;

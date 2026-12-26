@@ -12,6 +12,7 @@ export interface Catalog {
   defaultStoreIds: string[];
 }
 export interface Offer {
+  metadata?: { extraction?: string; priceKind?: string };
   id: string;
   storeId: string;
   storeName: string;
