@@ -1,0 +1,47 @@
+# KitabKhoj frontend
+
+React + TypeScript + Vite, styled around the Reading Room concept: warm paper, forest green, brass details, locally served fonts and an original Lahore-inspired SVG window. All frontend code, configuration and tests live in this folder.
+
+## Local development
+
+Use Node.js 22.14 or newer. From this directory:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. Run the existing Express backend separately on port 4000; the Vite development server proxies `/api` there. Database and Redis credentials stay in `backend/.env`. The frontend does not need Supabase, Redis or admin keys.
+
+## Pages and behaviour
+
+- `/`: home, title/author/ISBN search and suggested search links.
+- `/search?q=...`: shareable search, live SSE results, 5-second polling fallback, source selection, stock/format/store filters and PKR price sorting.
+- `/bookstores`: directory loaded from the API, with searchable/default/experimental states.
+- `/how-it-works`: search explanation and FAQs.
+- Unknown routes show a recovery page.
+
+Listings are never fabricated. Missing covers get a typographic fallback. Missing prices and unconfirmed stock are labelled. By default only confirmed in-stock listings appear; users can include other statuses. Unreachable stores are shown separately from no-match searches. Retailer links open their original pages. No accounts or checkout are needed.
+
+## Verification
+
+```sh
+npm test
+npm run build
+npm run test:e2e
+```
+
+Browser tests use deterministic mock API responses; they exercise real frontend requests, streaming, polling fallback, filters, source selection, errors, empty results and navigation at desktop, tablet and mobile sizes. They use locally installed Google Chrome; if unavailable, install Playwright Chromium and remove `channel: 'chrome'` from `playwright.config.ts`. Reports and screenshots are ignored by Git. Mock prices and availability exist only in test fixtures and never in the running site.
+
+## Deployment
+
+1. Set the host's project/root directory to `frontend`.
+2. Set **VITE_API_BASE_URL** to the deployed Express origin (for example `https://api.your-domain.com`, without `/api` or a trailing slash). It is a public build-time variable. Leave it empty only when a production reverse proxy serves `/api` on the frontend origin. Vite's development proxy is not included in production.
+3. Build with `npm ci && npm run build`; publish `dist/`.
+4. Add the exact frontend HTTPS origin to the backend's `CORS_ORIGINS` setting (see the backend environment example for the current variable name) and restart it. The API and worker must be available, with their existing migrations applied.
+5. The host must serve `index.html` for application routes. Included `vercel.json` and `netlify.toml` provide SPA routing for those hosts. Other hosts need an equivalent fallback.
+6. Ensure the API reverse proxy permits server-sent events without buffering. If streaming is unavailable, the frontend falls back to polling.
+
+For a local production-build check: `npm run preview`. It serves the built files and does not proxy the API: build with an explicit API origin first, or use a reverse proxy.
+
+All `VITE_*` values are bundled into public JavaScript. Never add backend secrets. `.env.example` documents the only frontend setting. No secrets, build output or browser reports should be committed.
