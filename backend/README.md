@@ -159,7 +159,9 @@ npm start
 
 Supply production environment secrets: `DATABASE_URL`, `REDIS_URL`, `CORS_ORIGINS` (exact frontend origins), a real `CRAWLER_USER_AGENT`, `NODE_ENV=production`, `REQUIRE_DATABASE=true`, `REQUIRE_REDIS=true`, `SERVICE_ROLE=standalone`. Set `TRUST_PROXY` to the known proxy hop count only when your provider requires it. The process listens on host-provided `PORT` and `0.0.0.0`.
 
-[`render.yaml`](render.yaml) includes a single-service blueprint with a migration pre-deploy step. For a repository containing this folder, select blueprint path `backend/render.yaml`; its `rootDir` is `backend`. If this folder becomes the repository root, remove/change `rootDir`. Review provider plan pricing before deploying.
+For Render, use `npm run start:render` as the start command. It runs the idempotent, advisory-locked migration before starting the API and worker in one process; migration failure prevents startup. This supports Free services, which have no pre-deploy command. [`render.yaml`](render.yaml) defaults to Free with a small database pool, two store tasks at once and a production-specific Redis prefix. For a repository containing this folder, select blueprint path `backend/render.yaml`; its `rootDir` is `backend`. A manually created Web Service needs its environment settings entered separately. If this folder becomes the repository root, remove/change `rootDir`.
+
+Follow the complete [Render + Vercel deployment guide](../DEPLOYMENT.md) for dashboard settings, secret variables, CORS, free-plan limits and hosted verification. Free services sleep when idle, and retailer access must be checked from the actual Render network.
 
 ### Container
 
@@ -181,7 +183,7 @@ An API-only service requires a recent worker heartbeat for readiness; start the 
 - Use `/health/ready` for deployment readiness and `/health/live` for process liveness.
 - Monitor source failures, HTTP 429 frequency, Redis memory, queue backlog and database growth.
 - Keep credentials in deployment secrets, not Git. `.env` is ignored and excluded from the image.
-- Run migrations as a release step, not separately on every replica startup.
+- On the single-instance Render Free deployment, `start:render` applies the locked migration on startup. For paid multi-instance deployments, prefer a separate migration release step and `npm start` on each replica.
 - Set proxy timeouts/buffering appropriately for SSE; polling is always available.
 - Run a live audit from the actual deployment region before claiming a retailer is supported.
 

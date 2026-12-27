@@ -44,6 +44,8 @@ Browser tests use deterministic mock API responses; they exercise real frontend 
 
 ## Deployment
 
+For Vercel with the Render backend, use the complete [step-by-step deployment guide](../DEPLOYMENT.md). Set the Vercel Root Directory to `frontend`; `vercel.json` supplies the Vite preset, install command, guarded `npm run build:vercel` build, `dist` output and SPA rewrites. The guarded build requires a public HTTPS `VITE_API_BASE_URL` and rejects unexpected `VITE_*` variables. Node.js is pinned to major version 22. Run `npm run test:deployment` to check these validation rules. Ordinary local `npm run build` is unchanged.
+
 1. Set the host's project/root directory to `frontend`.
 2. Set **VITE_API_BASE_URL** to the deployed Express origin (for example `https://api.your-domain.com`, without `/api` or a trailing slash). It is a public build-time variable. Leave it empty only when a production reverse proxy serves `/api` on the frontend origin. Vite's development proxy is not included in production.
 3. Build with `npm ci && npm run build`; publish `dist/`.

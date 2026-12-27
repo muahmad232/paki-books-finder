@@ -1,14 +1,15 @@
 # Blueprint path: backend/render.yaml when this folder lives inside a repository.
-# Database and Redis are external services; enter their connection strings as secrets.
+# Free single-instance service: API and BullMQ worker share the same process.
+# Database and Redis stay external; enter their connection strings as secrets.
 services:
   - type: web
     name: pakistan-books-api
     runtime: node
     rootDir: backend
-    plan: starter
+    plan: free
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
-    preDeployCommand: npm run db:migrate:production
-    startCommand: npm start
+    # Free services have no pre-deploy command. Migration is idempotent and locked.
+    startCommand: npm run start:render
     healthCheckPath: /health/ready
     envVars:
       - key: NODE_ENV
@@ -17,6 +18,18 @@ services:
         value: 22
       - key: SERVICE_ROLE
         value: standalone
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_POOL_MAX
+        value: "2"
+      - key: STORE_CONCURRENCY
+        value: "2"
+      - key: MAX_PENDING_TASKS
+        value: "120"
+      - key: REDIS_PREFIX
+        value: kitabkhoj-production
       - key: REQUIRE_DATABASE
         value: "true"
       - key: REQUIRE_REDIS
