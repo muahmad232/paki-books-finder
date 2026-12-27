@@ -53,6 +53,12 @@ test("accepts Vercel's automatically injected public framework metadata", () => 
       VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: "test-author",
       VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: "Test Author",
       VITE_VERCEL_GIT_PULL_REQUEST_ID: "1",
+      VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG: '{"enabled":true}',
+      VITE_VERCEL_GIT_PREVIOUS_SHA: "previous-commit",
+      VITE_VERCEL_PROJECT_ID: "prj_test",
+      VITE_VERCEL_DEPLOYMENT_ID: "dpl_test",
+      VITE_VERCEL_FUTURE_METADATA: "new-platform-field",
+      VITE_PUBLIC_FEATURE: "enabled",
     }),
   );
 });
@@ -87,4 +93,24 @@ test("blocks accidentally public credentials without logging their values", () =
       VERCEL: "1",
     }),
   );
+});
+
+test("blocks backend credentials under arbitrary public names", () => {
+  for (const value of [
+    "postgresql://user:synthetic@db.test/postgres",
+    "redis://user:synthetic@cache.test:6379",
+    "rediss://user:synthetic@cache.test:6379",
+    "-----BEGIN PRIVATE KEY-----\nsynthetic",
+  ]) {
+    assert.throws(
+      () =>
+        validateDeploymentEnv({
+          VITE_API_BASE_URL: "https://kitabkhoj-api.onrender.com",
+          VITE_CONNECTION: value,
+        }),
+      (error) =>
+        error.message.includes("VITE_CONNECTION") &&
+        !error.message.includes(value),
+    );
+  }
 });

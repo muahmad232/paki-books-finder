@@ -3,38 +3,23 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadEnv } from "vite";
 
-// Vercel injects these documented public framework variables into Vite builds.
-// Keep an explicit list: a broad VITE_VERCEL_* exception could expose credentials.
-const publicDeploymentVariables = new Set([
-  "VITE_API_BASE_URL",
-  ...[
-    "ENV",
-    "TARGET_ENV",
-    "URL",
-    "BRANCH_URL",
-    "PROJECT_PRODUCTION_URL",
-    "HASH_SALT",
-    "GIT_PROVIDER",
-    "GIT_REPO_SLUG",
-    "GIT_REPO_OWNER",
-    "GIT_REPO_ID",
-    "GIT_COMMIT_REF",
-    "GIT_COMMIT_SHA",
-    "GIT_COMMIT_MESSAGE",
-    "GIT_COMMIT_AUTHOR_LOGIN",
-    "GIT_COMMIT_AUTHOR_NAME",
-    "GIT_PULL_REQUEST_ID",
-  ].map((name) => `VITE_VERCEL_${name}`),
-]);
+// Hosting providers can add public metadata at any time. Do not enumerate it.
+// Catch common accidental secret exposure without blocking new platform fields.
+const credentialName =
+  /(?:^|_)(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY|DATABASE_URL|REDIS_URL|SERVICE_ROLE(?:_KEY)?)(?:_|$)/i;
+const credentialValue =
+  /^(?:postgres(?:ql)?|rediss?):\/\/|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i;
 
-// Vite publishes VITE_* values. Allow only the API origin and public metadata.
 export function validateDeploymentEnv(env) {
-  const unexpected = Object.keys(env).filter(
-    (key) => key.startsWith("VITE_") && !publicDeploymentVariables.has(key),
+  const exposedCredentials = Object.keys(env).filter(
+    (key) =>
+      key.startsWith("VITE_") &&
+      (credentialName.test(key) ||
+        credentialValue.test(String(env[key] ?? ""))),
   );
-  if (unexpected.length) {
+  if (exposedCredentials.length) {
     throw new Error(
-      `Remove unexpected public variables: ${unexpected.join(", ")}. Only VITE_API_BASE_URL and documented Vercel metadata are allowed. Backend credentials belong on Render.`,
+      `Remove exposed credentials from frontend variables: ${exposedCredentials.join(", ")}. VITE_* values are public; backend credentials belong on Render.`,
     );
   }
   let url;
