@@ -47,6 +47,7 @@ paths:
                   maxItems: 32
                   items: { type: string }
                 availability: { type: string, enum: [in_stock, all], default: in_stock }
+                filters: { $ref: '#/components/schemas/OfferFilters' }
                 refresh: { type: boolean, default: false }
             example:
               query: Atomic Habits
@@ -67,6 +68,12 @@ paths:
     get:
       summary: Convenience equivalent of POST /searches
       parameters:
+        - $ref: '#/components/parameters/Formats'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/MinPrice'
+        - $ref: '#/components/parameters/MaxPrice'
+        - $ref: '#/components/parameters/ResultStore'
+        - $ref: '#/components/parameters/Sort'
         - in: query
           name: q
           required: true
@@ -86,8 +93,16 @@ paths:
   /api/v1/searches/{id}:
     get:
       summary: Poll search results
+      description: Filter existing results without re-scraping. With no view parameters, initial job filters apply. Any supplied view filters replace saved criteria. Responses include canonical offer.format, totalOffers and unfiltered facets/coverage.
       parameters:
         - $ref: '#/components/parameters/SearchId'
+        - $ref: '#/components/parameters/Formats'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/MinPrice'
+        - $ref: '#/components/parameters/MaxPrice'
+        - $ref: '#/components/parameters/ResultStore'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Availability'
       responses:
         '200': { description: Snapshot with completed/pending/failed source counts and matching offers }
         '400': { description: Invalid search UUID }
@@ -98,6 +113,13 @@ paths:
       description: Events are snapshot, complete, expired, unavailable and reconnect. Reconnecting returns the latest full snapshot.
       parameters:
         - $ref: '#/components/parameters/SearchId'
+        - $ref: '#/components/parameters/Formats'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/MinPrice'
+        - $ref: '#/components/parameters/MaxPrice'
+        - $ref: '#/components/parameters/ResultStore'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Availability'
       responses:
         '200':
           description: SSE; stream closes on completion or after three minutes
@@ -107,7 +129,54 @@ paths:
         '404': { description: Search not found or expired }
         '503': { description: Stream capacity reached; use polling }
 components:
+  schemas:
+    OfferFilters:
+      type: object
+      additionalProperties: false
+      description: Inclusive PKR price limits exclude missing and foreign-currency prices. Minimum must not exceed maximum. Missing bindings are never inferred from ISBN alone.
+      properties:
+        formats:
+          type: array
+          maxItems: 9
+          items: { type: string, enum: [paperback, hardcover, board_book, spiral_bound, ebook, audiobook, box_set, other, unknown] }
+        language: { type: string, enum: [all, en, ur, other, unknown] }
+        minPrice: { type: number, minimum: 0, maximum: 100000000 }
+        maxPrice: { type: number, minimum: 0, maximum: 100000000 }
+        storeId: { type: string, minLength: 1, maxLength: 60 }
+        sort: { type: string, enum: [relevance, price, price_desc] }
   parameters:
+    Formats:
+      in: query
+      name: formats
+      description: Comma-separated canonical formats; empty clears format restriction. Hardback is normalized to hardcover in results.
+      schema: { type: string, example: 'paperback,hardcover' }
+    Language:
+      in: query
+      name: language
+      schema: { type: string, enum: [all, en, ur, other, unknown] }
+    MinPrice:
+      in: query
+      name: minPrice
+      description: Inclusive PKR minimum; excludes listings without a comparable price.
+      schema: { type: number, minimum: 0, maximum: 100000000 }
+    MaxPrice:
+      in: query
+      name: maxPrice
+      description: Inclusive PKR maximum; must be at least minPrice.
+      schema: { type: number, minimum: 0, maximum: 100000000 }
+    ResultStore:
+      in: query
+      name: storeId
+      schema: { type: string, minLength: 1, maxLength: 60 }
+    Sort:
+      in: query
+      name: sort
+      description: Price sorts compare PKR only and place missing/foreign prices last.
+      schema: { type: string, enum: [relevance, price, price_desc] }
+    Availability:
+      in: query
+      name: availability
+      schema: { type: string, enum: [in_stock, all] }
     SearchId:
       in: path
       name: id

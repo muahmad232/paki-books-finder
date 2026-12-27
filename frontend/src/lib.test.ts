@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { filterOffers, priceLabel, safeUrl } from "./lib";
 import type { Offer } from "./types";
+import { offerFormat } from "./filters";
 
 function offer(overrides: Partial<Offer>): Offer {
   return {
@@ -25,6 +26,57 @@ function offer(overrides: Partial<Offer>): Offer {
   };
 }
 describe("store listings", () => {
+  it("filters normalized formats and languages without guessing missing formats", () => {
+    const items = [
+      offer({ id: "hard", binding: "Hardback", language: "ur" }),
+      offer({ id: "paper", binding: "Softcover", language: "English" }),
+      offer({ id: "unknown", binding: "T", language: null }),
+    ];
+    expect(offerFormat(items[0])).toBe("hardcover");
+    expect(
+      filterOffers(items, {
+        stock: false,
+        store: "",
+        binding: "hardcover",
+        sort: "relevance",
+        language: "ur",
+      }).map((offer) => offer.id),
+    ).toEqual(["hard"]);
+    expect(
+      filterOffers(items, {
+        stock: false,
+        store: "",
+        binding: "unknown",
+        sort: "relevance",
+      }).map((offer) => offer.id),
+    ).toEqual(["unknown"]);
+  });
+  it("applies inclusive PKR price limits without treating unknown prices as zero", () => {
+    const items = [
+      offer({ id: "cheap", price: "500.00" }),
+      offer({ id: "dear", price: "1500.00" }),
+      offer({ id: "unknown" }),
+      offer({ id: "usd", price: "500.00", currency: "USD" }),
+    ];
+    expect(
+      filterOffers(items, {
+        stock: false,
+        store: "",
+        binding: "",
+        sort: "price_desc",
+        minPrice: 500,
+        maxPrice: 500,
+      }).map((offer) => offer.id),
+    ).toEqual(["cheap"]);
+    expect(
+      filterOffers(items, {
+        stock: false,
+        store: "",
+        binding: "",
+        sort: "price_desc",
+      }).map((offer) => offer.id),
+    ).toEqual(["dear", "cheap", "unknown", "usd"]);
+  });
   it("allows only absolute HTTP(S) retailer links", () => {
     expect(safeUrl("javascript:alert(1)")).toBeUndefined();
     expect(safeUrl("data:text/html,test")).toBeUndefined();

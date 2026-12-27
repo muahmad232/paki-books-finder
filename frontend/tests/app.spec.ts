@@ -93,6 +93,7 @@ const complete = {
   coverage: "Partial coverage",
 };
 async function mock(page: Page) {
+  let view: unknown = complete;
   await page.route("**/api/v1/stores", (route) =>
     route.fulfill({ json: catalog }),
   );
@@ -108,12 +109,20 @@ async function mock(page: Page) {
       },
     }),
   );
-  await page.route("**/api/v1/searches/*/events", (route) =>
+  await page.route("**/api/v1/searches/*/events*", (route) =>
     route.fulfill({
       contentType: "text/event-stream",
-      body: `event: complete\ndata: ${JSON.stringify(complete)}\n\n`,
+      body: `event: complete\ndata: ${JSON.stringify(view)}\n\n`,
     }),
   );
+  await page.route(/\/api\/v1\/searches\/[^/?]+(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: view }),
+  );
+  return {
+    setResults: (snapshot: unknown) => {
+      view = snapshot;
+    },
+  };
 }
 async function noOverflow(page: Page) {
   expect(
@@ -197,7 +206,7 @@ test("reading room, search, progressive results and stock filters", async ({
   ).toHaveAttribute("rel", "noopener noreferrer");
   await page.getByLabel("In stock only").uncheck();
   await expect(page.locator(".offer-card")).toHaveCount(2);
-  await page.getByLabel("Filter by binding").selectOption("Hardback");
+  await page.getByLabel("Filter by binding").selectOption("hardcover");
   await expect(page.locator(".offer-card")).toHaveCount(1);
   await expect(page.getByText("Out of stock", { exact: true })).toBeVisible();
   await page.getByText("A note on this search").click();
@@ -283,7 +292,7 @@ test("a completed search with no matches has an honest empty state", async ({
 });
 test("polling fallback completes when streaming fails", async ({ page }) => {
   await mock(page);
-  await page.route("**/api/v1/searches/*/events", (route) => route.abort());
+  await page.route("**/api/v1/searches/*/events*", (route) => route.abort());
   await page.route(/\/api\/v1\/searches\/[^/]+$/, (route) =>
     route.fulfill({ json: complete }),
   );
@@ -295,34 +304,30 @@ test("polling fallback completes when streaming fails", async ({ page }) => {
 test("Readings list prices and unconfirmed stock remain explicit", async ({
   page,
 }) => {
-  await mock(page);
-  await page.route("**/api/v1/searches", (route) =>
-    route.fulfill({
-      status: 202,
-      json: {
-        ...complete,
-        offers: [
-          {
-            ...offer,
-            storeId: "readings",
-            storeName: "Readings",
-            url: "https://readings.com.pk/book/1393401",
-            price: "4295.00",
-            metadata: {
-              extraction: "public_storefront_json",
-              priceKind: "list",
-            },
-          },
-          {
-            ...offer,
-            id: "unconfirmed",
-            storeId: "vanguard",
-            storeName: "Vanguard Books",
-            availability: "unknown",
-          },
-        ],
+  const fixture = await mock(page);
+  const returned = {
+    ...complete,
+    offers: [
+      {
+        ...offer,
+        storeId: "readings",
+        storeName: "Readings",
+        url: "https://readings.com.pk/book/1393401",
+        price: "4295.00",
+        metadata: { extraction: "public_storefront_json", priceKind: "list" },
       },
-    }),
+      {
+        ...offer,
+        id: "unconfirmed",
+        storeId: "vanguard",
+        storeName: "Vanguard Books",
+        availability: "unknown",
+      },
+    ],
+  };
+  fixture.setResults(returned);
+  await page.route("**/api/v1/searches", (route) =>
+    route.fulfill({ status: 202, json: returned }),
   );
   await page.goto("/search?q=Atomic+Habits");
   await expect(
@@ -336,5 +341,117 @@ test("Readings list prices and unconfirmed stock remain explicit", async ({
     page.getByText("Stock unconfirmed", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".offer-card")).toHaveCount(2);
+  await noOverflow(page);
+});
+
+test("formats, language and price filters sync to the API and survive reload", async ({
+  page,
+}, testInfo) => {
+  await mock(page);
+  const items = [
+    {
+      ...offer,
+      id: "paper",
+      format: "paperback",
+      binding: "Paperback",
+      price: "500.00",
+      language: "English",
+    },
+    {
+      ...offer,
+      id: "hard",
+      format: "hardcover",
+      binding: "Hardcover",
+      price: "1500.00",
+      language: "English",
+    },
+    {
+      ...offer,
+      id: "urdu",
+      format: "hardcover",
+      binding: "Hardcover",
+      price: "700.00",
+      language: "Urdu",
+    },
+    {
+      ...offer,
+      id: "unknown",
+      format: "unknown",
+      binding: "T",
+      price: "400.00",
+      language: "English",
+    },
+  ];
+  const returned = { ...complete, totalOffers: 4, offers: items };
+  let posts = 0;
+  const views: URL[] = [];
+  await page.route("**/api/v1/searches", (route) => {
+    posts++;
+    return route.fulfill({ status: 202, json: returned });
+  });
+  await page.route(/\/api\/v1\/searches\/[^/?]+(?:\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    views.push(url);
+    const f = url.searchParams;
+    return route.fulfill({
+      json: {
+        ...returned,
+        offers: items.filter(
+          (item) =>
+            (!f.get("formats") || f.get("formats") === item.format) &&
+            (!f.get("language") ||
+              f.get("language") === "all" ||
+              item.language ===
+                (f.get("language") === "ur" ? "Urdu" : "English")) &&
+            (!f.has("minPrice") ||
+              Number(item.price) >= Number(f.get("minPrice"))) &&
+            (!f.has("maxPrice") ||
+              Number(item.price) <= Number(f.get("maxPrice"))),
+        ),
+      },
+    });
+  });
+  await page.goto("/search?q=Atomic+Habits");
+  await expect(page.locator(".offer-card")).toHaveCount(4);
+  await page.getByLabel("Filter by binding").selectOption("hardcover");
+  await expect(page.locator(".offer-card")).toHaveCount(2);
+  await page.getByLabel("Filter by language").selectOption("en");
+  await expect(page.locator(".offer-card")).toHaveCount(1);
+  await expect(page.locator(".format-badge")).toHaveText("Hardcover");
+  await page.getByLabel("Minimum price (PKR)").fill("1000");
+  await page.getByLabel("Maximum price (PKR)").fill("2000");
+  await page.getByRole("button", { name: "Apply price" }).click();
+  await expect
+    .poll(() =>
+      views.some(
+        (url) =>
+          url.searchParams.get("formats") === "hardcover" &&
+          url.searchParams.get("minPrice") === "1000" &&
+          url.searchParams.get("language") === "en",
+      ),
+    )
+    .toBeTruthy();
+  expect(posts).toBe(1);
+  await expect(page).toHaveURL(/format=hardcover/);
+  await noOverflow(page);
+  await page.screenshot({
+    path: "test-results/filters-" + testInfo.project.name + ".png",
+    fullPage: true,
+  });
+  await page.reload();
+  await expect(page.getByLabel("Filter by binding")).toHaveValue("hardcover");
+  await expect(page.getByLabel("Minimum price (PKR)")).toHaveValue("1000");
+  await expect(page.locator(".offer-card")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
+  await expect(page.locator(".offer-card")).toHaveCount(4);
+  expect(posts).toBe(2);
+  await page.getByLabel("Minimum price (PKR)").fill("2000");
+  await page.getByLabel("Maximum price (PKR)").fill("500");
+  await page.getByRole("button", { name: "Apply price" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Minimum price must not exceed maximum price",
+  );
   await noOverflow(page);
 });

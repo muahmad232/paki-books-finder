@@ -113,6 +113,34 @@ npm run audit:sources -- "Atomic Habits" --stores=readings,liberty,superbooks,bo
 
 `--quick` disables waits/retries and limits each source to 30 seconds for diagnosis. Normal searches use the configured longer budget. Audit results are written to ignored `artifacts/source-audit/latest.json`; credentials are not printed. Provider access and catalogue formats can change.
 
+## Result filters
+
+Book formats are normalized to `paperback`, `hardcover` (including Hardback), `board_book`, `spiral_bound`, `ebook`, `audiobook`, `box_set`, `other` and `unknown`. A format requires a store binding field, structured data, an explicit edition annotation, or a binding-specific product variant. Retailer codes such as Readings' `T` remain unknown. An ISBN alone does not establish binding. Cards can therefore show **Format not listed** even when stock is confirmed.
+
+POST `/api/v1/searches` accepts an optional `filters` object:
+
+```json
+{
+  "query": "Atomic Habits",
+  "availability": "in_stock",
+  "filters": {
+    "formats": ["hardcover", "paperback"],
+    "language": "en",
+    "minPrice": 500,
+    "maxPrice": 3000,
+    "sort": "price"
+  }
+}
+```
+
+For existing jobs, GET `/api/v1/searches/{id}` and `/api/v1/searches/{id}/events` accept `formats=paperback,hardcover`, `language=en|ur|other|unknown|all`, `minPrice`, `maxPrice`, `storeId`, `sort=relevance|price|price_desc` and `availability=in_stock|all`. The convenience `/api/v1/search?q=...` endpoint supports those same filter parameters.
+
+With no view parameters, the job's initial criteria apply. Supplying any view criteria replaces the saved filters for that response; `formats=&availability=all` clears format/price/language limits and returns all collected offers. Filtering a job never re-fetches stores. Source progress and coverage stay unfiltered; `totalOffers` and `facets` describe all collected offers, while `offers` contains only matching listings. Facets update as stores finish.
+
+Price limits are inclusive and compare **PKR only**, excluding missing prices and other currencies. `price` sorts ascending and `price_desc` descending, with unpriced/non-PKR listings last. Invalid enums, negative/non-numeric prices, and inverted bounds return HTTP 400. Returned prices may be list or “from” prices, as indicated by offer metadata.
+
+Product variants with explicit binding labels retain their own price, availability and variant URL. Paperback stock is never copied to an unavailable Hardcover variant. Format extraction improves metadata where evidence exists; it cannot guarantee format coverage across a retailer's entire catalogue. No database migration or new credentials are required.
+
 ## Deployment
 
 All backend/deployment files are inside this folder. No services are provisioned and no credentials are included.

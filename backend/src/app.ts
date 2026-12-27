@@ -8,11 +8,13 @@ import type { Logger } from 'pino';
 import type { Config } from './config.js';
 import type { SearchService } from './search.js';
 import { storeById, stores } from './stores.js';
+import { offerFilterSchema, queryFilters } from './filters.js';
 
 const searchSchema = z.object({
   query: z.string().trim().min(2).max(240).refine(v => !/[\u0000-\u001f\u007f]/.test(v), 'Control characters are not allowed'),
   storeIds: z.array(z.string().max(60)).min(1).max(32).optional(),
   availability: z.enum(['in_stock', 'all']).default('in_stock'),
+  filters: offerFilterSchema.refine(filters=>filters.availability===undefined,{message:'Use the top-level availability field'}).optional(),
   refresh: z.boolean().default(false),
 }).strict();
 const jobIdSchema = z.uuid();
@@ -54,10 +56,13 @@ export function createApp(config: Config, service: SearchService, logger: Logger
   }));
   app.get('/api/v1/stores', (_req, res) => res.json({ defaultStoreIds: service.defaultStoreIds, stores }));
   const search: RequestHandler = async (req, res) => {
+    const getFilters = queryFilters(req.query);
+    if(req.method === 'GET' && !getFilters.success) { res.status(400).json({error:{code:'INVALID_FILTERS'}}); return; }
     const input = req.method === 'GET' ? {
       query: req.query.q,
       ...(typeof req.query.stores === 'string' ? { storeIds: req.query.stores.split(',') } : {}),
       ...(req.query.availability ? { availability: req.query.availability } : {}),
+      ...(getFilters.success ? {filters:{...getFilters.data,availability:undefined}} : {}),
     } : req.body;
     const parsed = searchSchema.safeParse(input);
     if (!parsed.success) { res.status(400).json({ error: { code: 'INVALID_SEARCH', fields: parsed.error.issues.map(i => ({ field: i.path.join('.'), message: i.message })) } }); return; }
@@ -74,13 +79,17 @@ export function createApp(config: Config, service: SearchService, logger: Logger
   app.post('/api/v1/searches', search);
   app.get('/api/v1/search', search);
   app.get('/api/v1/searches/:id', async (req, res) => {
+    const filters = queryFilters(req.query);
+    if(!filters.success) { res.status(400).json({error:{code:'INVALID_FILTERS'}}); return; }
     if (!jobIdSchema.safeParse(req.params.id).success) { res.status(400).json({ error: { code: 'INVALID_JOB_ID' } }); return; }
     const job = await service.get(req.params.id);
     if (!job) { res.status(404).json({ error: { code: 'SEARCH_NOT_FOUND', message: 'Search expired or does not exist' } }); return; }
-    res.setHeader('Cache-Control', 'no-store'); res.json(service.view(job));
+    res.setHeader('Cache-Control', 'no-store'); res.json(service.view(job,Object.keys(filters.data).length ? filters.data : undefined));
   });
   let streams = 0;
   app.get('/api/v1/searches/:id/events', async (req, res) => {
+    const filters = queryFilters(req.query);
+    if(!filters.success) { res.status(400).json({error:{code:'INVALID_FILTERS'}}); return; }
     if (!jobIdSchema.safeParse(req.params.id).success) { res.status(400).json({ error: { code: 'INVALID_JOB_ID' } }); return; }
     const initial = await service.get(req.params.id);
     if (!initial) { res.status(404).json({ error: { code: 'SEARCH_NOT_FOUND' } }); return; }
@@ -94,7 +103,7 @@ export function createApp(config: Config, service: SearchService, logger: Logger
       try {
         const job = await service.get(req.params.id as string);
         if (!job) { res.write('event: expired\ndata: {}\n\n'); res.end(); return; }
-        const view = service.view(job), raw = JSON.stringify(view);
+        const view = service.view(job,Object.keys(filters.data).length ? filters.data : undefined), raw = JSON.stringify(view);
         if (raw !== previous) {
           const writable = res.write(`event: ${job.state === 'completed' ? 'complete' : 'snapshot'}\ndata: ${raw}\n\n`);
           previous = raw; if (!writable) res.end();

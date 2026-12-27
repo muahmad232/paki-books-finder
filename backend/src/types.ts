@@ -1,4 +1,11 @@
 export type Availability = 'in_stock' | 'out_of_stock' | 'preorder' | 'backorder' | 'print_on_demand' | 'unknown';
+export const BOOK_FORMATS = ['paperback', 'hardcover', 'board_book', 'spiral_bound', 'ebook', 'audiobook', 'box_set', 'other', 'unknown'] as const;
+export type BookFormat = typeof BOOK_FORMATS[number];
+export interface OfferFilters {
+  formats?: BookFormat[]; language?: 'all' | 'en' | 'ur' | 'other' | 'unknown';
+  minPrice?: number; maxPrice?: number; storeId?: string;
+  sort?: 'relevance' | 'price' | 'price_desc'; availability?: 'in_stock' | 'all';
+}
 export type ConnectorKind = 'bookcorner' | 'shopify' | 'discover' | 'readings';
 export interface Store {
   id: string; name: string; origin: string; connector: ConnectorKind;
@@ -8,6 +15,7 @@ export interface Store {
   priority?: number;
 }
 export interface Offer {
+  format?: BookFormat;
   id: string; storeId: string; storeName: string; title: string; author: string | null;
   url: string; imageUrl: string | null; price: string | null; currency: string | null;
   isbn: string | null; language: string | null; binding: string | null; publisher: string | null;
@@ -20,9 +28,11 @@ export interface SourceResult {
   checkedAt: string; cached: boolean; message?: string; retryAt?: string;
 }
 export interface SearchInput {
+  filters?: OfferFilters;
   query: string; storeIds: string[]; availability: 'in_stock' | 'all'; refresh: boolean;
 }
 export interface SearchJob {
+  filters?: OfferFilters;
   id: string; query: string; availability: 'in_stock' | 'all'; state: 'running' | 'completed';
   createdAt: string; expiresAt: string; sources: SourceResult[];
 }

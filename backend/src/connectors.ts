@@ -98,7 +98,7 @@ export async function searchStore(
       );
       for (const offer of verified) {
         const index = offers.findIndex(
-          (card) => new URL(card.url).pathname === new URL(offer.url).pathname,
+          (card) => card.url === offer.url || (!new URL(card.url).searchParams.has('variant') && new URL(card.url).pathname === new URL(offer.url).pathname),
         );
         if (index < 0) offers.push(offer);
         else {

@@ -8,7 +8,8 @@ import { StoreHttp } from './http.js';
 import { searchStore } from './connectors.js';
 import { digest, searchIdentity } from './normalize.js';
 import { selectedStores, storeById } from './stores.js';
-import { SourceError, type Offer, type SearchInput, type SearchJob, type SearchTask, type SourceResult, type Store } from './types.js';
+import { normalizeOffer, filterListings, offerFacets } from './filters.js';
+import { SourceError, type Offer, type OfferFilters, type SearchInput, type SearchJob, type SearchTask, type SourceResult, type Store } from './types.js';
 
 export type Runner = (store: Store, query: string) => Promise<Offer[]>;
 export class SearchService {
@@ -63,7 +64,7 @@ export class SearchService {
     if (waiting + input.storeIds.length > this.config.MAX_PENDING_TASKS) throw new Error('Search queue is at capacity');
     const query = input.query.trim().replace(/\s+/g, ' '), ids = [...new Set(input.storeIds)].sort((a,b) =>
       (storeById.get(a)?.priority ?? 50) - (storeById.get(b)?.priority ?? 50) || a.localeCompare(b));
-    const fingerprint = digest(JSON.stringify(['v2', searchIdentity(query), [...ids].sort(), input.availability]));
+    const fingerprint = digest(JSON.stringify(['v3', searchIdentity(query), [...ids].sort(), input.availability, input.filters ?? {}]));
     const sharedKey = `shared:${fingerprint}`, lock = randomUUID();
     const existing = await this.state.get<string>(sharedKey);
     if (existing && !input.refresh) { const job = await this.get(existing); if (job && job.state !== 'completed') return { job, reused: true }; }
@@ -78,7 +79,7 @@ export class SearchService {
     }
     try {
       const id = randomUUID(), now = new Date().toISOString();
-      const job: SearchJob = { id, query, availability: input.availability, state: 'running', createdAt: now,
+      const job: SearchJob = { id, query, availability: input.availability, filters: input.filters, state: 'running', createdAt: now,
         expiresAt: new Date(Date.now() + this.config.JOB_TTL_SECONDS * 1000).toISOString(),
         sources: ids.map(storeId => ({ storeId, status: 'pending', offers: [], durationMs: 0, checkedAt: now, cached: false })),
       };
@@ -104,13 +105,13 @@ export class SearchService {
   }
   private async run(task: SearchTask) {
     const started = Date.now(), store = storeById.get(task.storeId)!;
-    const cacheKey = `result:v2:${store.id}:${digest(searchIdentity(task.query))}`;
+    const cacheKey = `result:v3:${store.id}:${digest(searchIdentity(task.query))}`;
     let result: SourceResult;
     const cached = task.refresh ? null : await this.state.get<SourceResult>(cacheKey);
     if (cached) result = { ...cached, cached: true };
     else {
       try {
-        const offers = await this.runner(store, task.query);
+        const offers = (await this.runner(store, task.query)).map(normalizeOffer);
         result = { storeId: store.id, status: offers.length ? 'matched' : 'no_match', offers,
           durationMs: Date.now() - started, checkedAt: new Date().toISOString(), cached: false };
         await this.state.put(cacheKey, result, offers.length ? this.config.RESULT_CACHE_SECONDS : this.config.NO_MATCH_CACHE_SECONDS);
@@ -126,12 +127,13 @@ export class SearchService {
     catch { this.logger.error({ storeId: store.id }, 'Could not persist source result'); }
   }
   get(id: string) { return this.state.get<SearchJob>(`job:${id}`); }
-  view(job: SearchJob) {
+  view(job: SearchJob, overrides?: OfferFilters) {
     const sources = job.sources.map(({ offers, ...source }) => ({ ...source, matchedOffers: offers.length,
       availableOffers: offers.filter(o => o.availability === 'in_stock').length }));
-    const offers = job.sources.flatMap(s => s.offers).filter(o => job.availability === 'all' || o.availability === 'in_stock')
-      .sort((a, b) => b.matchScore - a.matchScore || (a.currency === b.currency ? Number(a.price ?? Infinity) - Number(b.price ?? Infinity) : a.storeName.localeCompare(b.storeName)));
-    return { id: job.id, query: job.query, state: job.state, availability: job.availability, createdAt: job.createdAt, expiresAt: job.expiresAt,
+    const all = job.sources.flatMap(s => s.offers).map(normalizeOffer);
+    const filters = {availability: job.availability, ...(overrides ?? job.filters)};
+    const offers = filterListings(all, filters);
+    return { id: job.id, query: job.query, state: job.state, availability: filters.availability, filters, facets: offerFacets(all), totalOffers: all.length, createdAt: job.createdAt, expiresAt: job.expiresAt,
       progress: { total: sources.length, completed: sources.filter(s => s.status !== 'pending').length,
         successful: sources.filter(s => ['matched', 'no_match'].includes(s.status)).length,
         failed: sources.filter(s => !['matched', 'no_match', 'pending'].includes(s.status)).length }, sources, offers,

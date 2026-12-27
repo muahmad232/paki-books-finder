@@ -9,6 +9,7 @@ import {
   validIsbn,
 } from './normalize.js';
 import type { Offer, Store } from './types.js';
+import { bindingFormat, formatLabels } from './filters.js';
 
 function baseOffer(store: Store, url: string, title: string): Offer {
   return {
@@ -111,6 +112,20 @@ export function parseListings(
           : '') ||
         null;
       result.isbn = validIsbn(card.attr('data-isbn'));
+      const bindingNode = card
+        .find('[itemprop="bookFormat"],.book-binding,.product-format,.binding')
+        .first();
+      result.binding =
+        (card.attr('data-binding') ??
+          bindingNode.attr('content') ??
+          bindingNode.attr('href') ??
+          clean(bindingNode.text()).replace(/^binding:\s*/i, '')) ||
+        null;
+      result.language =
+        clean(
+          card.find('.product-language,[itemprop="inLanguage"]').first().text(),
+        ) || null;
+      let bindingVariants: Record<string, unknown>[] = [];
       const stock = card
         .find(
           '.stock,[itemprop="availability"],.sold-out,.badge--sold-out,.product-price__sold-out,.product__availability,.availability,.card__badge',
@@ -134,6 +149,19 @@ export function parseListings(
       try {
         const data = JSON.parse(card.attr('data-json-product') ?? '{}');
         const variants = Array.isArray(data.variants) ? data.variants : [];
+        if (!result.binding && typeof data.bookFormat === 'string')
+          result.binding = data.bookFormat;
+        if (
+          variants.some((variant: Record<string, unknown>) =>
+            [
+              variant.option1,
+              variant.option2,
+              variant.option3,
+              variant.title,
+            ].some((value) => bindingFormat(value) !== 'unknown'),
+          )
+        )
+          bindingVariants = variants.slice(0, 12);
         const known = variants.filter(
           (v: Record<string, unknown>) => typeof v.available === 'boolean',
         );
@@ -204,6 +232,53 @@ export function parseListings(
         }
       }
       result.matchScore = matchScore(query, title, result.author, result.isbn);
+      if (bindingVariants.length) {
+        const canonical = new URL(result.url);
+        canonical.search = '';
+        for (const variant of bindingVariants) {
+          if (!variant.id) continue;
+          const format =
+            [variant.option1, variant.option2, variant.option3, variant.title]
+              .map(bindingFormat)
+              .find((value) => value !== 'unknown') ?? 'unknown';
+          const purchaseUrl = `${canonical.href}?variant=${encodeURIComponent(String(variant.id))}`;
+          const isbn = validIsbn(variant.sku) ?? result.isbn;
+          const score = matchScore(query, title, result.author, isbn);
+          if (!score) continue;
+          const { priceKind: _range, ...metadata } = result.metadata;
+          const specific: Offer = {
+            ...result,
+            id: digest(`${store.id}|${purchaseUrl}`),
+            url: purchaseUrl,
+            isbn,
+            format,
+            binding: format === 'unknown' ? null : formatLabels[format],
+            price:
+              typeof variant.price === 'number'
+                ? priceValue(variant.price / 100)
+                : null,
+            availability:
+              typeof variant.available === 'boolean'
+                ? variant.available
+                  ? 'in_stock'
+                  : 'out_of_stock'
+                : 'unknown',
+            availabilityEvidence:
+              typeof variant.available === 'boolean'
+                ? `available=${variant.available} for variant ${variant.id}`
+                : null,
+            matchScore: score,
+            metadata: {
+              ...metadata,
+              bindingSource: 'variant',
+              sourceBinding: String(variant.title ?? variant.option1 ?? ''),
+            },
+          };
+          results.set(purchaseUrl, specific);
+        }
+        results.delete(canonical.pathname);
+        return;
+      }
       if (!result.matchScore) return;
       const key = new URL(result.url).pathname;
       const existing = results.get(key);
@@ -214,11 +289,27 @@ export function parseListings(
       )
         results.set(key, result);
     });
-  return [...results.values()]
+  const all = [...results.values()];
+  const variantPaths = new Set(
+    all
+      .filter((offer) => offer.metadata.bindingSource === 'variant')
+      .map((offer) => new URL(offer.url).pathname),
+  );
+  const sorted = all
+    .filter(
+      (offer) =>
+        !variantPaths.has(new URL(offer.url).pathname) ||
+        offer.metadata.bindingSource === 'variant',
+    )
     .sort(
       (a, b) => b.matchScore - a.matchScore || a.title.length - b.title.length,
-    )
-    .slice(0, limit);
+    );
+  const selectedPaths = [
+    ...new Set(sorted.map((offer) => new URL(offer.url).pathname)),
+  ].slice(0, limit);
+  return sorted.filter((offer) =>
+    selectedPaths.includes(new URL(offer.url).pathname),
+  );
 }
 
 export function parseReadings(

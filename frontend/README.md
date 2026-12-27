@@ -26,6 +26,12 @@ Listings are never fabricated. Missing covers get a typographic fallback. Missin
 
 Readings is enabled through its public storefront catalogue. Returned PKR list prices are labelled **List price**, and variable listing ranges are labelled **From**. A separate prompt reveals other stock statuses without treating them as confirmed stock. Faster sources can populate the page while slower ones retry; the client watches for up to 20 minutes for a large queued selection.
 
+## Result filters
+
+The result controls include Paperback, Hardcover/Hardback, board books, spiral-bound, e-books, audiobooks, box sets, other/unknown formats, language, PKR price bounds and both price sort directions. Format badges appear on cards; missing or ambiguous formats remain explicitly unlisted. A retailer is not assumed to carry every selectable format.
+
+Filter values are stored in the search URL (for example `/search?q=Atomic+Habits&format=hardcover&language=en&minPrice=500&maxPrice=3000`). Search creation sends the criteria to the API. Later changes request filtered views of the same job via SSE or polling; they do not create new store searches. The client also filters immediately while the server view updates. Reloading and sharing the URL preserves the controls. Apply price validates the range before making a request; Clear filters resets it.
+
 ## Verification
 
 ```sh

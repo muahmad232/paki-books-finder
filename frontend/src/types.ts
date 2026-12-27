@@ -12,6 +12,7 @@ export interface Catalog {
   defaultStoreIds: string[];
 }
 export interface Offer {
+  format?: BookFormat;
   metadata?: { extraction?: string; priceKind?: string };
   id: string;
   storeId: string;
@@ -54,6 +55,12 @@ export interface Source {
   availableOffers: number;
 }
 export interface SearchSnapshot {
+  totalOffers?: number;
+  facets?: {
+    formats: Array<{ value: BookFormat; label: string; count: number }>;
+    languages: Array<{ value: string; count: number }>;
+    stores: Array<{ id: string; name: string }>;
+  };
   id: string;
   query: string;
   state: "running" | "completed";
@@ -68,4 +75,23 @@ export interface SearchSnapshot {
   sources: Source[];
   offers: Offer[];
   coverage: string;
+}
+export type BookFormat =
+  | "paperback"
+  | "hardcover"
+  | "board_book"
+  | "spiral_bound"
+  | "ebook"
+  | "audiobook"
+  | "box_set"
+  | "other"
+  | "unknown";
+export interface SearchFilters {
+  stock: boolean;
+  store: string;
+  binding: string;
+  sort: string;
+  language?: string;
+  minPrice?: number;
+  maxPrice?: number;
 }

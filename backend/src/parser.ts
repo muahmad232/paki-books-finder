@@ -42,7 +42,8 @@ export function parseProduct(html: string, url: string, store: Store, query: str
   };
   const domAuthor = valueAfter('Author') ?? (clean($('[itemprop="author"], .product-author, .productView-author a').first().text()) || null);
   const domIsbn = validIsbn(valueAfter('ISBN') ?? clean($('[itemprop="isbn"]').attr('content') ?? $('[itemprop="isbn"]').text()));
-  const domBinding = valueAfter('Binding'), domPublisher = valueAfter('Publisher');
+  const bindingNode = root.find('[itemprop="bookFormat"],.book-binding,.product-format').first();
+  const domBinding = valueAfter('Binding') ?? bindingNode.attr('content') ?? bindingNode.attr('href') ?? (clean(bindingNode.text()) || null), domPublisher = valueAfter('Publisher');
   const stockElement = root.find('[itemprop="availability"], .stock, .productView-availability').first();
   let domStock = stockElement.attr('content') ?? stockElement.attr('href') ?? clean(stockElement.text());
   if (!domStock) domStock = detailText.match(/Availability:\s*((?:In|Out of) stock|Sold out|Pre[ -]?order)/i)?.[1] ?? '';
@@ -72,7 +73,7 @@ export function parseProduct(html: string, url: string, store: Store, query: str
       offers.push({ id: digest(`${store.id}|${purchaseUrl}`), storeId: store.id, storeName: store.name,
         title: name, author, url: purchaseUrl, imageUrl: safePublicUrl(string(image) ?? object(image).url, url, false),
         price: priceValue(offer.price), currency: string(offer.priceCurrency), isbn,
-        language: string(product.inLanguage), binding: string(product.bookFormat) ?? domBinding,
+        language: string(product.inLanguage) ?? person(product.inLanguage), binding: string(offer.bookFormat) ?? string(product.bookFormat) ?? domBinding,
         publisher: person(product.publisher) ?? domPublisher,
         availability: availability(evidence), availabilityEvidence: clean(evidence).slice(0, 240) || null,
         checkedAt: new Date().toISOString(), matchScore: score,

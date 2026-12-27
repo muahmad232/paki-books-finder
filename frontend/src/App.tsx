@@ -34,6 +34,8 @@ import {
 } from "./lib";
 import { ReadingWindow } from "./ReadingWindow";
 import { LandingPage } from "./LandingPage";
+import { ResultFilters } from "./ResultFilters";
+import { readFilters, offerFormat, formatLabels } from "./filters";
 import type { Catalog, Offer } from "./types";
 
 type CatalogState = ReturnType<typeof useCatalog>;
@@ -118,6 +120,7 @@ function SearchForm({
   const [value, setValue] = useState(initial);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const [currentParams] = useSearchParams();
   useEffect(() => {
     setValue(initial);
     setError("");
@@ -129,7 +132,8 @@ function SearchForm({
       setError("Please enter at least 2 characters.");
       return;
     }
-    const params = new URLSearchParams({ q: query });
+    const params = new URLSearchParams(currentParams);
+    params.set("q", query);
     if (storeIds.length) params.set("stores", storeIds.join(","));
     navigate(`/search?${params.toString()}`);
   }
@@ -380,6 +384,11 @@ function OfferCard({ offer }: { offer: Offer }) {
           {offer.availability === "in_stock" && <span className="status-dot" />}
           {availabilityLabels[offer.availability]}
         </span>
+        <span
+          className={`format-badge ${offerFormat(offer) === "unknown" ? "format-unknown" : ""}`}
+        >
+          {formatLabels[offerFormat(offer)]}
+        </span>
         <p className="offer-price">
           {offer.metadata?.priceKind === "list"
             ? "List price: "
@@ -388,10 +397,7 @@ function OfferCard({ offer }: { offer: Offer }) {
               : ""}
           {priceLabel(offer)}
         </p>
-        <p className="offer-meta">
-          {[offer.binding, offer.language].filter(Boolean).join(" · ") ||
-            "Edition details at store"}
-        </p>
+        <p className="offer-meta">{offer.language || "Language not listed"}</p>
         {offer.isbn && <p className="offer-isbn">ISBN {offer.isbn}</p>}
         {href ? (
           <a
@@ -418,28 +424,67 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
   const query = (params.get("q") || "").trim();
   const storeIds = (params.get("stores") || "").split(",").filter(Boolean);
   const [attempt, setAttempt] = useState(0);
-  const { snapshot, error, starting } = useSearch(query, storeIds, attempt);
-  const [stock, setStock] = useState(true),
-    [store, setStore] = useState(""),
-    [binding, setBinding] = useState(""),
-    [sort, setSort] = useState("relevance");
+  const filters = readFilters(params);
+  const { snapshot, error, starting, updatingFilters } = useSearch(
+    query,
+    storeIds,
+    attempt,
+    filters,
+  );
+  const stock = filters.stock;
   const [choosing, setChoosing] = useState(false),
     [draft, setDraft] = useState<string[]>([]);
   useEffect(() => {
-    setStock(true);
-    setStore("");
-    setBinding("");
-    setSort("relevance");
     setChoosing(false);
-  }, [query, params.toString()]);
+  }, [query, storeIds.join(",")]);
   const offers = snapshot?.offers ?? [];
-  const filtered = filterOffers(offers, { stock, store, binding, sort });
-  const bindings = [
-    ...new Set(offers.map((o) => o.binding).filter((v): v is string => !!v)),
+  const totalOffers = snapshot?.totalOffers ?? offers.length;
+  const filtered = filterOffers(offers, filters);
+  const foundStores: Array<[string, string]> = snapshot?.facets?.stores.map(
+    (store) => [store.id, store.name],
+  ) ?? [
+    ...new Map(
+      offers.map((offer) => [offer.storeId, offer.storeName]),
+    ).entries(),
   ];
-  const foundStores = [
-    ...new Map(offers.map((o) => [o.storeId, o.storeName])).entries(),
-  ];
+  function setFilter(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (
+      !value ||
+      (key === "language" && value === "all") ||
+      (key === "sort" && value === "relevance") ||
+      (key === "availability" && value === "in_stock")
+    )
+      next.delete(key);
+    else next.set(key, value);
+    setParams(next);
+  }
+  function setPrice(min: string, max: string) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of [
+      ["minPrice", min],
+      ["maxPrice", max],
+    ]) {
+      if (value === "") next.delete(key);
+      else next.set(key, value);
+    }
+    setParams(next);
+  }
+  function clearFilters(includeAll = false) {
+    const next = new URLSearchParams(params);
+    for (const key of [
+      "format",
+      "language",
+      "minPrice",
+      "maxPrice",
+      "store",
+      "sort",
+      "availability",
+    ])
+      next.delete(key);
+    if (includeAll) next.set("availability", "all");
+    setParams(next);
+  }
   const busy = starting || snapshot?.state === "running";
   const progress = snapshot?.progress;
   function openPicker() {
@@ -449,6 +494,8 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
   function applySources() {
     const next = new URLSearchParams(params);
     next.set("stores", draft.join(","));
+    if (next.get("store") && !draft.includes(next.get("store")!))
+      next.delete("store");
     setParams(next);
     setChoosing(false);
   }
@@ -572,12 +619,14 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             </p>
           </div>
           <div className="result-count" role="status" aria-live="polite">
-            {busy && <span className="loading-dot" />}
-            {busy
-              ? "Checking the shelves"
-              : snapshot
-                ? `${filtered.length} ${filtered.length === 1 ? "listing" : "listings"}`
-                : ""}
+            {(busy || updatingFilters) && <span className="loading-dot" />}
+            {updatingFilters
+              ? "Updating filters…"
+              : busy
+                ? "Checking the shelves"
+                : snapshot
+                  ? `${filtered.length} ${filtered.length === 1 ? "listing" : "listings"}`
+                  : ""}
           </div>
         </div>
         {error && (
@@ -631,79 +680,35 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             </div>
           </div>
         )}
-        <div className="filters">
-          <label className="stock-toggle">
-            <input
-              type="checkbox"
-              checked={stock}
-              onChange={(e) => setStock(e.target.checked)}
-            />
-            <span className="custom-checkbox">
-              {stock && <Check size={12} />}
-            </span>{" "}
-            In stock only
-          </label>
-          <div className="select-wrap">
-            <label className="sr-only" htmlFor="binding">
-              Filter by binding
-            </label>
-            <select
-              id="binding"
-              value={binding}
-              onChange={(e) => setBinding(e.target.value)}
-            >
-              <option value="">All formats</option>
-              {bindings.map((b) => (
-                <option key={b}>{b}</option>
-              ))}
-            </select>
-            <ChevronDown size={13} />
-          </div>
-          <div className="select-wrap">
-            <label className="sr-only" htmlFor="store-filter">
-              Filter by bookstore
-            </label>
-            <select
-              id="store-filter"
-              value={store}
-              onChange={(e) => setStore(e.target.value)}
-            >
-              <option value="">All bookstores</option>
-              {foundStores.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={13} />
-          </div>
-          <div className="select-wrap sort-select">
-            <label htmlFor="sort">Sort by:</label>
-            <select
-              id="sort"
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-            >
-              <option value="relevance">Best match</option>
-              <option value="price">Price: low to high (PKR)</option>
-            </select>
-            <ChevronDown size={13} />
-          </div>
-        </div>
+        <ResultFilters
+          filters={filters}
+          facets={snapshot?.facets}
+          stores={foundStores}
+          onChange={setFilter}
+          onPrice={setPrice}
+          onClear={() => clearFilters()}
+        />
         {busy && (
           <p className="fine-print">
             Faster stores appear first. Slower stores may take a few minutes,
             including a paced retry when the store is busy.
           </p>
         )}
-        {stock && offers.some((offer) => offer.availability !== "in_stock") && (
-          <p className="fine-print" style={{ marginBottom: "18px" }}>
-            Other stock statuses were also found.{" "}
-            <button className="text-button" onClick={() => setStock(false)}>
-              Show all returned listings <ArrowRight size={13} />
-            </button>
-          </p>
-        )}
+        {stock &&
+          (offers.some((offer) => offer.availability !== "in_stock") ||
+            snapshot?.sources.some(
+              (source) => source.matchedOffers > source.availableOffers,
+            )) && (
+            <p className="fine-print" style={{ marginBottom: "18px" }}>
+              Other stock statuses were also found.{" "}
+              <button
+                className="text-button"
+                onClick={() => setFilter("availability", "all")}
+              >
+                Show all returned listings <ArrowRight size={13} />
+              </button>
+            </p>
+          )}
         {filtered.length > 0 && (
           <div className="offers-grid">
             {filtered.map((o) => (
@@ -725,32 +730,25 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             </p>
           </div>
         )}
-        {!busy && snapshot && !filtered.length && (
+        {!busy && !updatingFilters && snapshot && !filtered.length && (
           <div className="empty-state">
             <BookOpen size={40} strokeWidth={1} />
             <h3>
-              {offers.length
+              {totalOffers
                 ? "A different shelf, perhaps?"
                 : progress?.failed === progress?.total
                   ? "We couldn’t check the shelves this time."
                   : "This chapter is still waiting to be found."}
             </h3>
             <p>
-              {offers.length
-                ? "No listings match these filters. Try including other stock statuses or clearing the format and store filters."
+              {totalOffers
+                ? "No listings match these filters. Try including other stock statuses or clearing the format, language, price and store filters."
                 : progress?.failed
                   ? "Some bookstores couldn’t be checked. This does not mean the book is unavailable. Try another search or check those stores directly."
                   : "No matching listings were returned. Try a shorter title, the author’s name, or an exact ISBN."}
             </p>
-            {offers.length > 0 && (
-              <button
-                className="button"
-                onClick={() => {
-                  setStock(false);
-                  setStore("");
-                  setBinding("");
-                }}
-              >
+            {totalOffers > 0 && (
+              <button className="button" onClick={() => clearFilters(true)}>
                 Show all listings <ArrowRight size={15} />
               </button>
             )}
@@ -1001,10 +999,16 @@ function Footer() {
 }
 function PageEffects() {
   const location = useLocation();
+  const navigationQuery = new URLSearchParams(location.search);
+  const navigationKey = [
+    location.pathname,
+    navigationQuery.get("q"),
+    navigationQuery.get("stores"),
+  ].join("|");
   useEffect(() => {
     window.scrollTo(0, 0);
     document.title = `${["/search", "/find"].includes(location.pathname) ? "Find a book" : location.pathname === "/bookstores" ? "Bookstores" : location.pathname === "/how-it-works" ? "How it works" : "One search. More shelves."} — KitabKhoj`;
-  }, [location.pathname, location.search]);
+  }, [navigationKey]);
   return null;
 }
 export function App() {

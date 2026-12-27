@@ -1,4 +1,6 @@
 import type { Offer, Source } from "./types";
+import type { SearchFilters } from "./types";
+import { offerFormat, languageCode } from "./filters";
 
 export function safeUrl(value: string | null | undefined): string | undefined {
   try {
@@ -35,17 +37,25 @@ export const sourceLabels: Record<Source["status"], string> = {
   unsupported: "Search unavailable",
   error: "Could not check",
 };
-export function filterOffers(
-  offers: Offer[],
-  filters: { stock: boolean; store: string; binding: string; sort: string },
-): Offer[] {
+export function filterOffers(offers: Offer[], filters: SearchFilters): Offer[] {
   const result = offers.filter(
     (o) =>
       (!filters.stock || o.availability === "in_stock") &&
       (!filters.store || o.storeId === filters.store) &&
-      (!filters.binding || o.binding === filters.binding),
+      (!filters.binding || offerFormat(o) === filters.binding) &&
+      (!filters.language ||
+        filters.language === "all" ||
+        languageCode(o.language) === filters.language) &&
+      ((filters.minPrice === undefined && filters.maxPrice === undefined) ||
+        (o.currency === "PKR" &&
+          o.price !== null &&
+          /^\d+(?:\.\d{1,2})?$/.test(o.price) &&
+          (filters.minPrice === undefined ||
+            Number(o.price) >= filters.minPrice) &&
+          (filters.maxPrice === undefined ||
+            Number(o.price) <= filters.maxPrice))),
   );
-  if (filters.sort === "price")
+  if (filters.sort === "price" || filters.sort === "price_desc")
     result.sort((a, b) => {
       // Compare only explicitly priced PKR offers; never treat missing prices as free.
       const price = (o: Offer) =>
@@ -54,7 +64,11 @@ export function filterOffers(
         /^\d+(\.\d+)?$/.test(o.price)
           ? Number(o.price)
           : Infinity;
-      return price(a) - price(b);
+      const left = price(a),
+        right = price(b);
+      if (!Number.isFinite(left) || !Number.isFinite(right))
+        return left === right ? 0 : !Number.isFinite(left) ? 1 : -1;
+      return filters.sort === "price_desc" ? right - left : left - right;
     });
   else result.sort((a, b) => b.matchScore - a.matchScore);
   return result;
