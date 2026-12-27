@@ -3,14 +3,38 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadEnv } from "vite";
 
-// Vite publishes every VITE_* value. Only this project's public API origin is allowed.
+// Vercel injects these documented public framework variables into Vite builds.
+// Keep an explicit list: a broad VITE_VERCEL_* exception could expose credentials.
+const publicDeploymentVariables = new Set([
+  "VITE_API_BASE_URL",
+  ...[
+    "ENV",
+    "TARGET_ENV",
+    "URL",
+    "BRANCH_URL",
+    "PROJECT_PRODUCTION_URL",
+    "HASH_SALT",
+    "GIT_PROVIDER",
+    "GIT_REPO_SLUG",
+    "GIT_REPO_OWNER",
+    "GIT_REPO_ID",
+    "GIT_COMMIT_REF",
+    "GIT_COMMIT_SHA",
+    "GIT_COMMIT_MESSAGE",
+    "GIT_COMMIT_AUTHOR_LOGIN",
+    "GIT_COMMIT_AUTHOR_NAME",
+    "GIT_PULL_REQUEST_ID",
+  ].map((name) => `VITE_VERCEL_${name}`),
+]);
+
+// Vite publishes VITE_* values. Allow only the API origin and public metadata.
 export function validateDeploymentEnv(env) {
   const unexpected = Object.keys(env).filter(
-    (key) => key.startsWith("VITE_") && key !== "VITE_API_BASE_URL",
+    (key) => key.startsWith("VITE_") && !publicDeploymentVariables.has(key),
   );
   if (unexpected.length) {
     throw new Error(
-      "Remove unexpected VITE_* variables: this app only uses VITE_API_BASE_URL. Backend credentials belong on Render.",
+      `Remove unexpected public variables: ${unexpected.join(", ")}. Only VITE_API_BASE_URL and documented Vercel metadata are allowed. Backend credentials belong on Render.`,
     );
   }
   let url;

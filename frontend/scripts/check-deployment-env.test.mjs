@@ -33,6 +33,44 @@ test("rejects missing, local, insecure or malformed deployment origins", () => {
   }
 });
 
+test("accepts Vercel's automatically injected public framework metadata", () => {
+  assert.doesNotThrow(() =>
+    validateDeploymentEnv({
+      VITE_API_BASE_URL: "https://kitabkhoj-api.onrender.com",
+      VITE_VERCEL_ENV: "production",
+      VITE_VERCEL_TARGET_ENV: "production",
+      VITE_VERCEL_URL: "kitabkhoj.vercel.app",
+      VITE_VERCEL_BRANCH_URL: "kitabkhoj-main.vercel.app",
+      VITE_VERCEL_PROJECT_PRODUCTION_URL: "kitabkhoj.vercel.app",
+      VITE_VERCEL_HASH_SALT: "public-test-salt",
+      VITE_VERCEL_GIT_PROVIDER: "github",
+      VITE_VERCEL_GIT_REPO_SLUG: "paki-books-finder",
+      VITE_VERCEL_GIT_REPO_OWNER: "test-owner",
+      VITE_VERCEL_GIT_REPO_ID: "123",
+      VITE_VERCEL_GIT_COMMIT_REF: "main",
+      VITE_VERCEL_GIT_COMMIT_SHA: "abc123",
+      VITE_VERCEL_GIT_COMMIT_MESSAGE: "test deployment",
+      VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: "test-author",
+      VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: "Test Author",
+      VITE_VERCEL_GIT_PULL_REQUEST_ID: "1",
+    }),
+  );
+});
+
+test("does not allow secret variables disguised as Vercel metadata", () => {
+  const secret = "synthetic-private-token";
+  assert.throws(
+    () =>
+      validateDeploymentEnv({
+        VITE_API_BASE_URL: "https://kitabkhoj-api.onrender.com",
+        VITE_VERCEL_ACCESS_TOKEN: secret,
+      }),
+    (error) =>
+      error.message.includes("VITE_VERCEL_ACCESS_TOKEN") &&
+      !error.message.includes(secret),
+  );
+});
+
 test("blocks accidentally public credentials without logging their values", () => {
   const secret = "synthetic-value-never-print";
   assert.throws(
