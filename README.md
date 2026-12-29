@@ -127,15 +127,17 @@ sequenceDiagram
 
 ## Bookstore coverage
 
-The registry currently has **26 entries: 25 enabled candidates and one disabled source**. Eleven are selected by default. Registration does not mean a connector is reliable for every book, region or hosting provider.
+The registry currently has **35 entries: 33 enabled candidates, one disabled restricted source and one retired domain**. The public directory lists 34 stores (the retired domain is omitted), and eighteen sources are selected by default. Registration does not mean a connector is reliable for every book, region or hosting provider.
 
 | Group               | Stores                                                                                                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Default selection   | Book Corner, Readings, Liberty Books, SuperBooks, Books Turner, Sang-e-meel, Ferozsons, Vanguard Books, Book Eve, CBPBOOK, Bukhari Books                                                                                         |
-| Optional candidates | Paramount Books, Books Villa, Bookberry, Gufhtugu, CSS Point, Kitab Show, Online Bookshop.Pk, Kitab Markaz (.com), Kitab Markaz (.shop), Kitabain, Saeed Book Bank, Oxford University Press Pakistan, Daastan, Faisal Kitab Ghar |
+| Default selection   | Book Corner, Readings, Liberty Books, SuperBooks, Books Turner, Sang-e-meel, Ferozsons, Vanguard Books, Book Eve, CBPBOOK, Bukhari Books, KitabX, Booktopia, StudentStore, Citi Books, Linkshop, Maktaba-e-Danyal, Jumhoori Publications |
+| Optional candidates | Paramount Books, Books Villa, Bookberry, Gufhtugu, CSS Point, Kitab Show, Online Bookshop.Pk, Kitab Markaz (.shop), Kitabain, Saeed Book Bank, Oxford University Press Pakistan, Daastan, Faisal Kitab Ghar, Unique Books House, Kitabistan |
 | Disabled            | Darussalam Pakistan, due to the source restriction recorded in the registry                                                                                                                                                      |
 
 Readings uses the unauthenticated catalogue JSON consumed by its storefront; no owner-issued key is required. Its PKR list price is labelled accordingly. Shopify connectors first inspect scoped search-card/variant data, while other connectors use public GET-form discovery, structured data and product pages. Sitemap fallbacks inspect a bounded portion of the catalogue; an incomplete search is not advertised as an exhaustive no-match.
+
+KitabX and Booktopia use their storefront's public JSON searches. Linkshop and Maktaba-e-Danyal use OpenCart searches; Kitabain and Faisal Kitab Ghar have dedicated HTML routes. Daastan uses its observed read-only POST search, preserving paperback and e-book offers separately. Sitemap discovery supports advertised roots, bounded nested indexes and storefront-specific product URLs. Oxford uses bounded allowed category pages. `kitabmarkaz.com` is retired because it no longer serves bookstore content; it is neither searched nor linked in the public directory. The `.shop` source remains separate.
 
 See [measured source coverage](backend/SOURCE_COVERAGE.md), [the source registry](backend/src/stores.ts), or `GET /api/v1/stores` for details and source IDs. The coverage report records previous measurements, not a live uptime promise. Audit again from the deployed host before claiming support.
 
@@ -254,7 +256,7 @@ Use [backend/.env.example](backend/.env.example) and [frontend/.env.example](fro
 | `CRAWLER_USER_AGENT`                | Honest service identity and one monitored contact email. No email password is used.                                            |
 | `ADMIN_API_KEY`                     | Optional server-only secret required for forced refresh; an empty value disables forced refresh.                               |
 | `TRUST_PROXY`                       | `false` locally or a verified trusted-hop count behind an ingress proxy. The direct Render setup uses `1`.                     |
-| `DEFAULT_STORE_IDS`                 | Optional comma-separated override of the eleven default sources; IDs must be enabled.                                          |
+| `DEFAULT_STORE_IDS`                 | Optional comma-separated override of the eighteen default sources; IDs must be enabled.                                        |
 
 Supabase migrations and application queries use **`pakistanbooks`**, not `public` or other application schemas. The migration connection needs schema/table permissions. Redis should use `noeviction` and appropriate persistence. Enable TLS at the Redis provider before using its TLS URI; changing the scheme alone does not turn TLS on. URL-encode special characters in connection-string passwords.
 

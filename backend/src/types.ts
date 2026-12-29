@@ -6,13 +6,16 @@ export interface OfferFilters {
   minPrice?: number; maxPrice?: number; storeId?: string;
   sort?: 'relevance' | 'price' | 'price_desc'; availability?: 'in_stock' | 'all';
 }
-export type ConnectorKind = 'bookcorner' | 'shopify' | 'discover' | 'readings';
+export type ConnectorKind = 'bookcorner' | 'shopify' | 'discover' | 'readings' | 'kitabx' | 'booktopia' | 'opencart' | 'kitabain' | 'faisal' | 'daastan' | 'catalog';
 export interface Store {
   id: string; name: string; origin: string; connector: ConnectorKind;
   enabled: boolean; defaultSelected: boolean;
   verification: 'initial_verified' | 'partial' | 'experimental' | 'restricted';
   note: string;
   priority?: number;
+  sitemapPaths?: string[];
+  categoryPaths?: string[];
+  retired?: boolean;
 }
 export interface Offer {
   format?: BookFormat;

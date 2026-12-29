@@ -17,7 +17,8 @@ export function parseRobots(text: string, userAgent: string) {
   const specificity = (g: Group) => Math.max(-1, ...g.agents.map(a => a === '*' ? 0 : agent.includes(a) ? a.length : -1));
   const maximum = Math.max(-1, ...groups.map(specificity));
   const selected = groups.filter(g => specificity(g) === maximum && maximum >= 0);
-  return { rules: selected.flatMap(g => g.rules), delay: Math.max(0, ...selected.map(g => g.delay)) };
+  const sitemaps = [...text.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map(match => match[1]!);
+  return { rules: selected.flatMap(g => g.rules), delay: Math.max(0, ...selected.map(g => g.delay)), sitemaps };
 }
 export function robotsAllows(policy: ReturnType<typeof parseRobots>, url: URL): boolean {
   const target = url.pathname + url.search;

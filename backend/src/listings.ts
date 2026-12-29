@@ -10,8 +10,9 @@ import {
 } from './normalize.js';
 import type { Offer, Store } from './types.js';
 import { bindingFormat, formatLabels } from './filters.js';
+import { productIdentity, productUrl } from './product-urls.js';
 
-function baseOffer(store: Store, url: string, title: string): Offer {
+export function baseOffer(store: Store, url: string, title: string): Offer {
   return {
     id: digest(`${store.id}|${url}`),
     storeId: store.id,
@@ -53,35 +54,29 @@ export function parseListings(
     )?.[1] ?? null;
   scope
     .find(
-      'product-card,.product-item,.product-grid-item,.card-wrapper,.product.type-product,.product-layout,.product-item-info,.grid-view-item,.grid-product,.product-card,.product-block,.product-tile,.grid__item',
+      'product-card,.product-item,.product-grid-item,.card-wrapper,.product.type-product,.product-layout,.product-item-info,.grid-view-item,.grid-product,.product-card,.product-block,.product-tile,.grid__item,.hdt-card-product,.product-thumb,.product_card',
     )
     .each((_i, element) => {
       const card = $(element);
       const productPaths = new Set(
         card
           .find('a[href]')
-          .map((_j, e) => safePublicUrl($(e).attr('href'), store.origin))
+          .filter((_j, e) => !$(e).closest('.stats,.product-author,.author,.card-vendor').length)
+          .map((_j, e) => productUrl($(e).attr('href'), store))
           .get()
-          .filter((url) =>
-            /\/(?:products?|book)\/[^/]+\/?$/.test(new URL(url).pathname),
-          )
-          .map((url) => new URL(url).pathname),
+          .map((url) => productIdentity(url)),
       );
       if (productPaths.size > 1) return;
       const link = card
         .find(
-          'a.card-title,a.product-card__link,a.woocommerce-LoopProduct-link,h2 a,h3 a,.product-name a,a.product-item-link,a[href*="/products/"],a[href*="/product/"]',
+          'a.card-title,a.product-card__link,a.woocommerce-LoopProduct-link,a.hdt-card-product__title,h2 a,h3 a,.name a,.product_title a,.product-name a,a.product-item-link,a[href*="/products/"],a[href*="/product/"]',
         )
         .first();
-      const url = safePublicUrl(link.attr('href'), store.origin);
-      if (
-        !url ||
-        !/\/(?:products?|book)\/[^/]+\/?$|\.html$/i.test(new URL(url).pathname)
-      )
-        return;
+      const url = productUrl(link.attr('href'), store);
+      if (!url) return;
       const heading = card
         .find(
-          '.card-title,.product-card__title,.product-title,.woocommerce-loop-product__title,.wd-entities-title,.product-item-link,h2,h3',
+          '.card-title,.product-card__title,.hdt-card-product__title,.product-title,.woocommerce-loop-product__title,.wd-entities-title,.product-item-link,.name a,.product_title a,h2,h3',
         )
         .first();
       const title =
@@ -92,7 +87,7 @@ export function parseListings(
       if (!title) return;
       const result = baseOffer(
         store,
-        `${new URL(url).origin}${new URL(url).pathname}`,
+        url,
         title,
       );
       result.imageUrl = safePublicUrl(
@@ -103,6 +98,7 @@ export function parseListings(
       );
       result.author =
         clean(card.find('.product-author').first().text()) ||
+        (store.id === 'linkshop' ? clean(card.find('.stats .stat-1').first().text()).replace(/^Writer:\s*/i, '') : '') ||
         title.match(/\sby\s+(.+)$/i)?.[1] ||
         (store.id === 'liberty'
           ? clean(card.find('.card-vendor').first().text()).replace(
@@ -192,13 +188,13 @@ export function parseListings(
         /* Malformed card data can still use visible, scoped fields. */
       }
       const sale = card
-        .find('.price-item--sale:not(.compare-at-price),.price ins .amount')
+        .find('.price-item--sale:not(.compare-at-price),.price ins .amount,.price-new,.newprice')
         .first();
       const priceNode = sale.length
         ? sale
         : card
             .find(
-              '.price__regular .price-item,.price__regular .price,.price .amount,.price-item--regular,.price,.money',
+              '.price__regular .price-item,.price__regular .price,.price .amount,.price-item--regular,.price,.money,hdt-price',
             )
             .first();
       const priceText = clean(priceNode.text());
@@ -212,7 +208,7 @@ export function parseListings(
       }
       if (
         /PKR|Rs\.?|₨/.test(
-          clean(card.find('.price,.card-price,product-price').text()),
+          clean(card.find('.price,.card-price,product-price,hdt-price').text()),
         )
       )
         result.currency = 'PKR';
@@ -220,7 +216,7 @@ export function parseListings(
       // An enabled, variant-bound add button is explicit purchase evidence; a generic link is not.
       if (result.availability === 'unknown') {
         const form = card.find('form[action$="/cart/add"]').first();
-        const button = form.find('button[name="add"]:not([disabled])').first();
+        const button = form.find('button[name="add"]:not([disabled]),button[type="submit"]:not([disabled])').filter((_i, e) => /^(?:add|add to cart|add to bag)$/i.test(clean($(e).text()))).first();
         if (
           button.length &&
           form.find('input[name="id"][value]').length &&
@@ -276,11 +272,11 @@ export function parseListings(
           };
           results.set(purchaseUrl, specific);
         }
-        results.delete(canonical.pathname);
+        results.delete(result.url);
         return;
       }
       if (!result.matchScore) return;
-      const key = new URL(result.url).pathname;
+      const key = result.url;
       const existing = results.get(key);
       if (
         !existing ||
@@ -293,22 +289,22 @@ export function parseListings(
   const variantPaths = new Set(
     all
       .filter((offer) => offer.metadata.bindingSource === 'variant')
-      .map((offer) => new URL(offer.url).pathname),
+      .map((offer) => productIdentity(offer.url)),
   );
   const sorted = all
     .filter(
       (offer) =>
-        !variantPaths.has(new URL(offer.url).pathname) ||
+        !variantPaths.has(productIdentity(offer.url)) ||
         offer.metadata.bindingSource === 'variant',
     )
     .sort(
       (a, b) => b.matchScore - a.matchScore || a.title.length - b.title.length,
     );
   const selectedPaths = [
-    ...new Set(sorted.map((offer) => new URL(offer.url).pathname)),
+    ...new Set(sorted.map((offer) => productIdentity(offer.url))),
   ].slice(0, limit);
   return sorted.filter((offer) =>
-    selectedPaths.includes(new URL(offer.url).pathname),
+    selectedPaths.includes(productIdentity(offer.url)),
   );
 }
 

@@ -2,7 +2,43 @@
 
 These are live observations from this workspace, not guarantees for every query, network or future date. A store returning no match for one title is different from a store we could not check. The audit used **Atomic Habits**, with additional ISBN/negative queries for Readings and store-relevant queries where noted. Registry and default selection live in `src/stores.ts`.
 
-## What changed
+## Source expansion audit — 30 December 2026 (PKT)
+
+The registry now contains 35 entries: 33 enabled, one restricted and one retired. The public directory exposes 34 entries, with 18 default sources. Seven new direct-search sources are selected by default; the two new sitemap sources remain optional. Existing `DEFAULT_STORE_IDS` overrides are preserved.
+
+This audit invoked the actual `searchStore` connectors through the shared HTTP/robots/pacing layer, using isolated memory state (no database writes or shared Redis). Source-relevant positive queries were used, not just one bestseller across specialist catalogues. The first pass checked 19 sources; a focused recheck verified the streamed-HTML and sitemap-title corrections. Sixteen sources returned matching listings; three returned rate limits. These are bounded local-network observations, not deployed-host or sustained-access guarantees.
+
+| Source | Observed query and result | Retrieval |
+| --- | --- | --- |
+| KitabX — new, default | Intelligent Investor: matched, PKR price and reported in-stock | Storefront suggestion JSON |
+| Booktopia — new, default | Namal: matched, selling price and explicit low-stock status | Storefront search JSON; supplier price excluded |
+| StudentStore — new, default | Atomic Habits: matched, sale price and variant-bound stock | Scoped Shopify HDT cards; no detail request needed |
+| Citi Books — new, default | Atomic Habits: matched, price and stock | WooCommerce cards |
+| Linkshop — new, default | Raja Gidh: matched, price, ISBN and stock | OpenCart search and detail |
+| Maktaba-e-Danyal — new, default | Tamasha: matched, sale price, ISBN, paperback and stock | OpenCart product_id links and detail rows |
+| Jumhoori Publications — new, default | Bhutto: matching books, prices and stock | WooCommerce cards |
+| Unique Books House — new, optional | Maharaja Porus: matched, author, ISBN, price and stock | Sitemap and structured book/product page |
+| Kitabistan — new, optional | Namaloom Taqat: matched, price and stock | Product sitemap and structured page |
+| Bookberry | Atomic Habits: matched, PKR price and stock | Webx nested URLs and product JSON-LD |
+| Gufhtugu | A History of Silicon Valley: matched, price and **out of stock** | Advertised sitemap_index.xml and product shard |
+| Kitabain | Atomic Habits: matching seller listings with prices, author/ISBN where supplied; stock unknown | Dedicated search_books route and booksdetail pages |
+| Faisal Kitab Ghar | English Picture Book: matching curriculum books with price and stock | Streamed server-rendered search and product pages |
+| Daastan | Dust: separate e-book and paperback prices/stock at the same URL | Read-only POST search and structured editions |
+| Oxford Pakistan | Oxford International Primary English Book 1: matching listing, recommended retail price and stock | Allowed category cards and product page |
+| Kitab Show | English for Undergraduates: matched with price and stock | Shopify cards |
+| Ferozsons | Atomic Habits: HTTP 429 in the connector audit | Cooldown retained; not claimed as successful |
+| Paramount | Nancy Drew: sitemap discovery succeeded, product access HTTP 429 | Bounded sitemap fallback; cooldown retained |
+| Books Villa | Raja Gidh: sitemap discovery succeeded, product access HTTP 429 | Bounded sitemap fallback; cooldown retained |
+
+Additional read-only research confirmed proper empty responses from KitabX and Daastan for nonsense queries. Deterministic regression fixtures cover malformed JSON, false/unknown stock, no-match responses, variants, author candidates, numeric editions, nested/off-origin sitemaps, redirected/robots-denied POST requests and disabled-source rejection. Browser tests exercise all nine new API sources in the directory and source chooser. Synthetic checks are not a live uptime claim.
+
+`kitabmarkaz.com` is retired and omitted from the public directory because its content is no longer bookstore-related. It is distinct from the retained `.shop` source. Darussalam remains restricted. Saeed Book Bank requires retailer-side certificate repair; TLS verification is unchanged. Ilmi's closed online service and the TLS-failing KitaabMart were not added.
+
+Known limits: suggestions, category pages and sitemap shards are bounded; absent author/ISBN metadata can prevent matching. Rates, stock and endpoint shapes can change. All query tokens (including numeric edition tokens) must be evidenced in the parsed title/author or exact ISBN; related search suggestions alone are not matches. Raw audit files are ignored under `artifacts/source-expansion/`.
+
+Restart the backend to load the expanded registry. Startup upserts it in the existing `pakistanbooks` schema; no new migration is needed. Search/sitemap cache versions were advanced so previous negative observations do not mask the connector changes. No production deployment, database migration or credential change was performed.
+
+## Previous audit: listing-first retrieval
 
 Previously, a successful search page was followed by detail requests for several candidates. A single detail failure discarded all results. Many Shopify search pages already contained exact variant stock and prices. The revised connector reads that product-scoped data first, retains successful listings, and treats detail retrieval as optional enrichment.
 

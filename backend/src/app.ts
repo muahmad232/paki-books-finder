@@ -54,7 +54,7 @@ export function createApp(config: Config, service: SearchService, logger: Logger
     standardHeaders: 'draft-8', legacyHeaders: false, store: sharedRateStore,
     message: { error: { code: 'RATE_LIMITED', message: 'Too many requests; retry after the indicated window.' } },
   }));
-  app.get('/api/v1/stores', (_req, res) => res.json({ defaultStoreIds: service.defaultStoreIds, stores }));
+  app.get('/api/v1/stores', (_req, res) => res.json({ defaultStoreIds: service.defaultStoreIds, stores: stores.filter(store => !store.retired) }));
   const search: RequestHandler = async (req, res) => {
     const getFilters = queryFilters(req.query);
     if(req.method === 'GET' && !getFilters.success) { res.status(400).json({error:{code:'INVALID_FILTERS'}}); return; }

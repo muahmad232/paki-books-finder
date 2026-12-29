@@ -8,6 +8,7 @@ import { State } from '../src/state.js';
 import { Database } from '../src/database.js';
 import { SearchService } from '../src/search.js';
 import { SourceError, type Offer } from '../src/types.js';
+import { stores } from '../src/stores.js';
 
 test('HTTP API validates sources, streams results, caches and distinguishes failure from no match', async () => {
   const config = readConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DEFAULT_STORE_IDS: 'bookcorner', RATE_LIMIT_MAX: '1000' });
@@ -25,9 +26,14 @@ test('HTTP API validates sources, streams results, caches and distinguishes fail
   await service.initialize(); const app = createApp(config, service, logger);
   try {
     assert.equal((await request(app).get('/health/ready')).status, 200);
-    assert.equal((await request(app).get('/api/v1/stores')).body.stores.length, 26);
+    const catalog = (await request(app).get('/api/v1/stores')).body;
+    assert.equal(catalog.stores.length, stores.filter(store => !store.retired).length);
+    assert.ok(!catalog.stores.some((store: { id: string }) => store.id === 'kitabmarkaz-com'));
+    for (const id of ['kitabx', 'booktopia', 'studentstore', 'citibooks', 'linkshop', 'maktaba-danyal', 'jumhoori', 'uniquebooks', 'kitabistan'])
+      assert.equal(catalog.stores.find((store: { id: string; enabled: boolean }) => store.id === id)?.enabled, true);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'a' })).status, 400);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', storeIds: ['darussalam'] })).status, 400);
+    assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', storeIds: ['kitabmarkaz-com'] })).status, 400);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', refresh: true })).status, 403);
     const input = { query: 'Atomic Habits', storeIds: ['bookcorner', 'superbooks', 'booksturner'] };
     const start = await request(app).post('/api/v1/searches').send(input); assert.equal(start.status, 202);

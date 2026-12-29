@@ -24,18 +24,32 @@ export class StoreHttp {
     try { return JSON.parse(body); }
     catch { throw new SourceError('unsupported', 'Public storefront returned invalid JSON'); }
   }
-  private async content(store: Store, target: string, signal: AbortSignal, json: boolean): Promise<string> {
-    const safe = safePublicUrl(target, store.origin);
-    if (!safe) throw new SourceError('unsupported', 'Off-origin or invalid source URL rejected');
+  /** The sole supported POST is the observed, read-only Daastan catalogue search. */
+  async postSearch(store: Store, query: string, signal: AbortSignal): Promise<string> {
+    if (store.connector !== 'daastan' || store.origin !== 'https://daastan.com')
+      throw new SourceError('unsupported', 'No read-only POST search configured for this source');
+    return this.content(store, `${store.origin}/bin/ajax.php`, signal, false, new URLSearchParams({ action: 'search', q: query }).toString());
+  }
+  async sitemaps(store: Store, signal: AbortSignal): Promise<string[]> {
+    const policy = await this.policy(store, signal);
+    return (policy.sitemaps ?? []).map(url => safePublicUrl(url, store.origin)).filter((url): url is string => !!url);
+  }
+  private async policy(store: Store, signal: AbortSignal): Promise<Policy> {
     let policy = await this.state.get<Policy>(`robots:${store.id}`);
     if (!policy) {
       const robots = await this.request(store, `${store.origin}/robots.txt`, signal, true, 0);
       policy = parseRobots(robots, this.config.CRAWLER_USER_AGENT);
       await this.state.put(`robots:${store.id}`, policy, 21600);
     }
+    return policy;
+  }
+  private async content(store: Store, target: string, signal: AbortSignal, json: boolean, form?: string): Promise<string> {
+    const safe = safePublicUrl(target, store.origin);
+    if (!safe) throw new SourceError('unsupported', 'Off-origin or invalid source URL rejected');
+    const policy = await this.policy(store, signal);
     if (!robotsAllows(policy, new URL(safe))) throw new SourceError('robots_denied', 'Source robots.txt excludes this route');
     for (let attempt = 0; ; attempt++) {
-      try { return await this.request(store, safe, signal, false, policy.delay, policy, json); }
+      try { return await this.request(store, safe, signal, false, policy.delay, policy, json, form); }
       catch (error) {
         const wait = error instanceof SourceError && error.status === 'rate_limited' && error.retryAt ? Date.parse(error.retryAt) - Date.now() : NaN;
         if (attempt || !Number.isFinite(wait) || wait < 0 || wait > this.config.SOURCE_RETRY_WAIT_MS || signal.aborted) throw error;
@@ -44,7 +58,7 @@ export class StoreHttp {
       }
     }
   }
-  private async request(store: Store, url: string, signal: AbortSignal, robots: boolean, crawlDelay: number, policy?: Policy, json = false): Promise<string> {
+  private async request(store: Store, url: string, signal: AbortSignal, robots: boolean, crawlDelay: number, policy?: Policy, json = false, form?: string): Promise<string> {
     const token = randomUUID(), lockKey = `domain-lock:${store.id}`;
     // Waiting for another request/crawl delay must not consume the socket timeout.
     let activeSignal = signal;
@@ -63,12 +77,17 @@ export class StoreHttp {
       let target = url;
       for (let redirects = 0; redirects <= 3; redirects++) {
         if (policy && !robotsAllows(policy, new URL(target))) throw new SourceError('robots_denied', 'Redirect destination excluded by robots.txt');
-        const response = await fetch(target, { signal: activeSignal, redirect: 'manual', headers: {
+        const response = await fetch(target, { signal: activeSignal, redirect: 'manual', ...(form === undefined ? {} : { method: 'POST', body: form }), headers: {
           'user-agent': this.config.CRAWLER_USER_AGENT,
           accept: json ? 'application/json,text/plain;q=0.8' : 'text/html,application/xhtml+xml,text/plain;q=0.8',
           'accept-language': 'en,ur;q=0.8',
+          ...(form === undefined ? {} : { 'content-type': 'application/x-www-form-urlencoded' }),
         } });
         if ([301, 302, 303, 307, 308].includes(response.status)) {
+          if (form !== undefined) {
+            await response.body?.cancel();
+            throw new SourceError('unsupported', 'Read-only POST search redirected; source needs review');
+          }
           let location = response.headers.get('location');
           // Some retailers emit http:// canonical redirects even for HTTPS requests.
           // Upgrade on the SAME host before validation; never send plaintext requests.

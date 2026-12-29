@@ -3,6 +3,7 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { stores } from '../dist/stores.js';
 
 const reservation = createServer();
 reservation.listen(0, '127.0.0.1'); await once(reservation, 'listening');
@@ -25,10 +26,13 @@ try {
   }
   assert.ok(ready, 'Server did not become ready');
   const live = await fetch(`${base}/health/live`); assert.equal((await live.json()).status, 'ok');
-  const registry = await fetch(`${base}/api/v1/stores`); assert.equal((await registry.json()).stores.length, 26);
+  const registry = await fetch(`${base}/api/v1/stores`), catalog = await registry.json();
+  assert.equal(catalog.stores.length, stores.filter(store => !store.retired).length);
+  assert.ok(catalog.stores.some(store => store.id === 'kitabx' && store.enabled));
+  assert.ok(!catalog.stores.some(store => store.id === 'kitabmarkaz-com'));
   const invalid = await fetch(`${base}/api/v1/searches`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'a' }) });
   assert.equal(invalid.status, 400); await invalid.body?.cancel();
-  console.log('Compiled-server smoke passed: startup, readiness, liveness, 26-source registry and request validation.');
+  console.log(`Compiled-server smoke passed: startup, readiness, liveness, ${catalog.stores.length}-source public registry and request validation.`);
 } finally {
   if (child.exitCode === null) child.kill('SIGTERM');
   await exited;

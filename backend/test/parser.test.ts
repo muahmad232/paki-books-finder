@@ -15,6 +15,8 @@ test('normalization and conservative matching do not merge numeric titles', () =
   assert.notEqual(searchIdentity('C++'), searchIdentity('C#'));
   assert.equal(normalize('كِتاب ي'), 'کتاب ی');
   assert.equal(matchScore('1984', '19840', null, null), 0);
+  assert.equal(matchScore('Oxford English Book 1', 'Oxford English Book 2', null, null), 0);
+  assert.equal(matchScore('Oxford International Primary English Book 1', 'Oxford International Lower Secondary English Book 1', null, null), 0);
   assert.equal(matchScore('Atomic Habits', 'Atomic Habits: A New Edition', null, null), 0.98);
   assert.equal(matchScore('9780451526533', '1984', null, '0451526538'), 1);
   assert.equal(matchScore('Unrelated Words', 'Atomic Habits', null, null), 0);
