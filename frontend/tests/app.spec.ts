@@ -249,6 +249,75 @@ test("navigation, directory and source selection work without overflow", async (
   await expect(page.getByText(/They reflect the information/)).toBeVisible();
   await noOverflow(page);
 });
+test("new API sources appear in the directory and can be selected for search", async ({
+  page,
+}) => {
+  const control = await mock(page);
+  const added = [
+    ["kitabx", "KitabX", "https://kitabx.pk"],
+    ["booktopia", "Booktopia", "https://booktopia.com.pk"],
+    ["studentstore", "StudentStore", "https://studentstore.pk"],
+    ["citibooks", "Citi Books", "https://citibooks.org"],
+    ["linkshop", "Linkshop", "https://www.linkshop.pk"],
+    ["maktaba-danyal", "Maktaba-e-Danyal", "https://maktaba-e-danyal.com"],
+    ["jumhoori", "Jumhoori Publications", "https://jumhooripublications.com"],
+    ["uniquebooks", "Unique Books House", "https://www.uniquebookshouse.com"],
+    ["kitabistan", "Kitabistan", "https://kitabistan.store"],
+  ].map(([id, name, origin]) => ({
+    id,
+    name,
+    origin,
+    enabled: true,
+    defaultSelected: false,
+    verification: "partial",
+  }));
+  await page.route("**/api/v1/stores", (route) =>
+    route.fulfill({
+      json: { ...catalog, stores: [...catalog.stores, ...added] },
+    }),
+  );
+  await page.goto("/bookstores");
+  for (const store of added)
+    await expect(
+      page.getByRole("heading", { name: store.name, exact: true }),
+    ).toBeVisible();
+  await noOverflow(page);
+  control.setResults({
+    ...complete,
+    offers: [
+      {
+        ...offer,
+        storeId: "kitabx",
+        storeName: "KitabX",
+        url: "https://kitabx.pk/shop/english/atomic-habits/",
+      },
+    ],
+    sources: [{ ...complete.sources[0], storeId: "kitabx" }],
+    progress: { total: 1, completed: 1, successful: 1, failed: 0 },
+  });
+  await page.goto("/search?q=Atomic+Habits");
+  await page.getByRole("button", { name: "Choose bookstores" }).click();
+  for (const store of added)
+    await expect(page.getByLabel(store.name)).toBeEnabled();
+  await page.getByLabel("Book Corner").uncheck();
+  await page.getByLabel("Liberty Books").uncheck();
+  await page.getByLabel("KitabX").check();
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/api/v1/searches") &&
+      request.postDataJSON().storeIds?.includes("kitabx"),
+  );
+  await page
+    .getByRole("button", { name: "Search 1 bookstore", exact: true })
+    .click();
+  expect((await sent).postDataJSON().storeIds).toEqual(["kitabx"]);
+  await expect(page).toHaveURL(/stores=kitabx/);
+  await expect(page.locator(".offer-card")).toHaveCount(1);
+  await expect(page.locator(".offer-card")).toContainText("KitabX");
+  await noOverflow(page);
+});
+
 test("API failures offer retry, never claim no matches", async ({ page }) => {
   await mock(page);
   await page.route("**/api/v1/searches", (route) =>
