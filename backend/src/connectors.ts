@@ -3,7 +3,11 @@ import { StoreHttp } from './http.js';
 import { discoverSearch, parseProduct, searchCandidates } from './parser.js';
 import { parseListings, parseReadings } from './listings.js';
 import { sitemapCandidates, categoryCandidates } from './sitemaps.js';
-import { daastanCandidates, parsePublicCatalog } from './public-catalogs.js';
+import {
+  daastanCandidates,
+  parsePublicCatalog,
+  parseShopifyProduct,
+} from './public-catalogs.js';
 import { productIdentity } from './product-urls.js';
 import { SourceError, type Offer, type Store } from './types.js';
 
@@ -67,6 +71,7 @@ export async function searchStore(
   }
   let urls: string[] = [],
     cards: Offer[] = [];
+  let pageCurrency: string | null = null;
   if (store.connector === 'daastan') {
     urls = daastanCandidates(
       await http.postSearch(store, query, signal),
@@ -101,6 +106,10 @@ export async function searchStore(
           query,
         );
       const html = await http.html(store, searchUrl, signal);
+      pageCurrency =
+        html.match(
+          /Shopify\.currency\s*=\s*\{[^}]*["']active["']\s*:\s*["']([A-Z]{3})["']/,
+        )?.[1] ?? null;
       cards = parseListings(
         html,
         store,
@@ -115,7 +124,8 @@ export async function searchStore(
       );
       if (
         cards.length &&
-        cards.every((card) => card.availability !== 'unknown')
+        (store.listingOnly ||
+          cards.every((card) => card.availability !== 'unknown'))
       )
         return cards;
       if (candidates.noResults && !cards.length) return [];
@@ -144,15 +154,34 @@ export async function searchStore(
   let lastError: unknown;
   for (const url of urls) {
     try {
-      const verified = parseProduct(
-        await http.html(store, url, signal),
-        url,
-        store,
-        query,
-      );
       const original = offers.find(
         (card) => productIdentity(card.url) === productIdentity(url),
       );
+      let verified: Offer[];
+      if (store.productData === 'shopify_ajax') {
+        const target = new URL(url);
+        if (!/^\/products\/[^/]+\/?$/.test(target.pathname))
+          throw new SourceError(
+            'unsupported',
+            'Unexpected Shopify product URL',
+          );
+        target.pathname = target.pathname.replace(/\/$/, '') + '.js';
+        target.search = '';
+        verified = parseShopifyProduct(
+          await http.json(store, target.href, signal),
+          store,
+          url,
+          query,
+          original?.currency ?? pageCurrency,
+          original?.author ?? null,
+        );
+      } else
+        verified = parseProduct(
+          await http.html(store, url, signal),
+          url,
+          store,
+          query,
+        );
       // One detail page may carry several editions at the same purchase URL.
       if (
         verified.length > 1 &&

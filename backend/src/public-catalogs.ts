@@ -8,7 +8,8 @@ import {
   safePublicUrl,
   validIsbn,
 } from './normalize.js';
-import { productUrl } from './product-urls.js';
+import { productIdentity, productUrl } from './product-urls.js';
+import { bindingFormat, formatLabels } from './filters.js';
 import { SourceError, type Offer, type Store } from './types.js';
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -17,6 +18,79 @@ const record = (value: unknown): Record<string, unknown> =>
     : {};
 const text = (value: unknown): string | null =>
   typeof value === 'string' ? clean(value) || null : null;
+
+/** Shopify's public Ajax Product API; never use aggregate stock for an individual variant. */
+export function parseShopifyProduct(
+  value: unknown,
+  store: Store,
+  url: string,
+  query: string,
+  currency: string | null,
+  author: string | null = null,
+): Offer[] {
+  const data = record(value),
+    title = text(data.title),
+    handle = text(data.handle);
+  const canonical = handle
+    ? productUrl(`/products/${encodeURIComponent(handle)}`, store)
+    : null;
+  const declared =
+    data.url === undefined ? canonical : productUrl(data.url, store);
+  if (
+    !title ||
+    !canonical ||
+    !declared ||
+    productIdentity(canonical) !== productIdentity(url) ||
+    productIdentity(declared) !== productIdentity(url) ||
+    !Array.isArray(data.variants) ||
+    !data.variants.length
+  )
+    throw new SourceError(
+      'unsupported',
+      'Public Shopify product JSON did not match the requested product',
+    );
+  const selected = new URL(url).searchParams.get('variant');
+  return data.variants.slice(0, 12).flatMap((raw) => {
+    const variant = record(raw),
+      id = String(variant.id ?? '');
+    if (!/^\d+$/.test(id) || (selected && selected !== id)) return [];
+    const purchase = new URL(canonical);
+    purchase.searchParams.set('variant', id);
+    const offer = baseOffer(store, purchase.href, title);
+    offer.author = author;
+    offer.isbn = validIsbn(variant.barcode) ?? validIsbn(variant.sku);
+    offer.matchScore = matchScore(query, title, author, offer.isbn);
+    if (!offer.matchScore) return [];
+    const format = bindingFormat(
+      [variant.title, variant.option1, variant.option2, variant.option3]
+        .filter((value) => typeof value === 'string')
+        .join(' '),
+    );
+    offer.binding = format === 'unknown' ? null : formatLabels[format];
+    if (
+      typeof variant.price === 'number' &&
+      Number.isSafeInteger(variant.price) &&
+      variant.price >= 0
+    )
+      offer.price = priceValue(variant.price / 100);
+    offer.currency = currency && /^[A-Z]{3}$/.test(currency) ? currency : null;
+    offer.imageUrl = safePublicUrl(
+      record(variant.featured_image).src ?? data.featured_image,
+      store.origin,
+      false,
+    );
+    if (typeof variant.available === 'boolean') {
+      offer.availability = variant.available ? 'in_stock' : 'out_of_stock';
+      offer.availabilityEvidence = `available=${variant.available} for Shopify variant ${id}`;
+    }
+    offer.metadata = {
+      extraction: 'shopify_ajax',
+      sourceProductId: String(data.id ?? handle),
+      sourceVariantId: id,
+    };
+    return [offer];
+  });
+}
 
 export function parsePublicCatalog(
   value: unknown,

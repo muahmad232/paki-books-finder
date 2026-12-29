@@ -29,7 +29,13 @@ test('HTTP API validates sources, streams results, caches and distinguishes fail
     const catalog = (await request(app).get('/api/v1/stores')).body;
     assert.equal(catalog.stores.length, stores.filter(store => !store.retired).length);
     assert.ok(!catalog.stores.some((store: { id: string }) => store.id === 'kitabmarkaz-com'));
-    for (const id of ['kitabx', 'booktopia', 'studentstore', 'citibooks', 'linkshop', 'maktaba-danyal', 'jumhoori', 'uniquebooks', 'kitabistan'])
+    assert.ok(catalog.stores.every((store: { enabled: boolean }) => store.enabled));
+    for (const id of ['ferozsons', 'paramount', 'booksvilla', 'saeedbookbank', 'darussalam', 'kitabmarkaz-com']) {
+      assert.ok(!catalog.stores.some((store: { id: string }) => store.id === id));
+      assert.ok(!catalog.defaultStoreIds.includes(id));
+      assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', storeIds: [id] })).status, 400);
+    }
+    for (const id of ['kitabx', 'booktopia', 'studentstore', 'citibooks', 'linkshop', 'maktaba-danyal', 'jumhoori', 'uniquebooks', 'kitabistan', 'ilmibookhouse'])
       assert.equal(catalog.stores.find((store: { id: string; enabled: boolean }) => store.id === id)?.enabled, true);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'a' })).status, 400);
     assert.equal((await request(app).post('/api/v1/searches').send({ query: 'Atomic Habits', storeIds: ['darussalam'] })).status, 400);

@@ -2,7 +2,29 @@
 
 These are live observations from this workspace, not guarantees for every query, network or future date. A store returning no match for one title is different from a store we could not check. The audit used **Atomic Habits**, with additional ISBN/negative queries for Readings and store-relevant queries where noted. Registry and default selection live in `src/stores.ts`.
 
-## Source expansion audit — 30 December 2026 (PKT)
+## Directory cleanup and recovery audit — 30 December 2026 (PKT)
+
+Current state: **30 public/searchable sources, 17 defaults**. The internal registry retains 36 rows, including six disabled records for history and possible revalidation. No historical observations or database tables were deleted.
+
+| Decision | Sources | Evidence |
+| --- | --- | --- |
+| Remove from public directory, picker and search | Ferozsons, Paramount Books, Books Villa | Normal searches or sitemap product verification still returned HTTP 429; newly tested allowed collection pages also returned 429. These are suspended, not declared permanently offline. |
+| Remove from public directory, picker and search | Saeed Book Bank | Both official www and apex HTTPS hostnames fail with expired certificates. |
+| Hide unavailable/restricted source | Darussalam | Already disabled by the recorded source restriction; it is no longer advertised as a directory option. |
+| Keep retired | Kitab Markaz (.com) | No longer a bookstore; remains excluded. |
+| Recover/improve | Sang-e-meel | Normal Raja Gidh search works. A standalone allowed product JSON request exposed price 1200 PKR, available variant and ISBN. The new adapter parses this data directly; integrated fast audit enrichment can still be rate-limited, in which case the priced search card remains unconfirmed. |
+| Keep | Online Bookshop.Pk | Its ordinary Atomic Habits search returned a valid explicit no-match, despite collection-page rate limits. No-match does not mean unreachable. Positive stock extraction remains unverified. |
+| Keep | Kitab Markaz (.shop) | Ordinary Atomic Habits search returned a priced listing with unknown stock. Collection/product JSON rate limits are not bypassed or treated as proof that search is unreachable. |
+| Keep | CSS Point | Pakistan Affairs returned matching priced listings with explicit out-of-stock status. |
+| Add, optional | Ilmi Book House | Active Lahore retailer at www.ilmibookhouse.com. MDCAT search returned priced matching cards. Search-card-only retrieval avoids intermittently rate-limited product HTML/JSON; unknown stock stays unknown. No affiliation with the closed Ilmi Kitab Khana publisher storefront is assumed. |
+
+The new Sang-e-meel path uses [Shopify's public Ajax Product API](https://shopify.dev/docs/api/ajax/reference/product), not a private/Admin API or owner-issued key. Variant prices are converted from subunits, ISBNs are validated, response identity must match the requested book, and product-level availability is never substituted for missing variant stock. A 429 does not trigger a switch to another endpoint. The primary retrieval strategy is selected in the registry before requests are made.
+
+KitaabMart's official apex/www hostname alternatives still fail TLS negotiation and were not added. The similarly named `kitabmart.com` is a different business and was not silently substituted. Ilmi Kitab Khana's website still points to WhatsApp ordering rather than an automatable catalogue; the newly added Ilmi Book House is a separately identified live retailer.
+
+Raw checks are ignored under `artifacts/source-pruning/`. Checks use isolated memory state and do not write to production Redis or PostgreSQL. Backend startup will sync disabled/new store definitions in the existing schema. No new migration is needed. Remove suspended IDs from explicit `DEFAULT_STORE_IDS` overrides; normal registry defaults already exclude them. Results-cache keys were advanced to avoid masking improved stock observations with old unconfirmed results.
+
+## Previous source expansion audit — 30 December 2026 (PKT)
 
 The registry now contains 35 entries: 33 enabled, one restricted and one retired. The public directory exposes 34 entries, with 18 default sources. Seven new direct-search sources are selected by default; the two new sitemap sources remain optional. Existing `DEFAULT_STORE_IDS` overrides are preserved.
 

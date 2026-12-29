@@ -27,14 +27,6 @@ const catalog = {
       defaultSelected: false,
       verification: "partial",
     },
-    {
-      id: "darussalam",
-      name: "Darussalam Pakistan",
-      origin: "https://darussalam.pk",
-      enabled: false,
-      defaultSelected: false,
-      verification: "restricted",
-    },
   ],
 };
 const offer = {
@@ -232,12 +224,18 @@ test("navigation, directory and source selection work without overflow", async (
   await expect(
     page.getByRole("heading", { name: "A country full of stories." }),
   ).toBeVisible();
-  await expect(page.getByText("Not searchable", { exact: true })).toBeVisible();
+  await expect(page.getByText("Not searchable", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Darussalam Pakistan", exact: true }),
+  ).toHaveCount(0);
   await noOverflow(page);
   await page.goto("/search?q=Atomic+Habits");
   await page.getByRole("button", { name: "Choose bookstores" }).click();
   await expect(page.getByLabel("Readings")).toBeEnabled();
-  await expect(page.getByLabel("Darussalam Pakistan")).toBeDisabled();
+  await expect(page.getByLabel("Darussalam Pakistan")).toHaveCount(0);
+  await expect(page.getByLabel("Ferozsons")).toHaveCount(0);
   await page.getByLabel("Liberty Books").uncheck();
   await page
     .getByRole("button", { name: "Search 1 bookstore", exact: true })
@@ -263,6 +261,7 @@ test("new API sources appear in the directory and can be selected for search", a
     ["jumhoori", "Jumhoori Publications", "https://jumhooripublications.com"],
     ["uniquebooks", "Unique Books House", "https://www.uniquebookshouse.com"],
     ["kitabistan", "Kitabistan", "https://kitabistan.store"],
+    ["ilmibookhouse", "Ilmi Book House", "https://www.ilmibookhouse.com"],
   ].map(([id, name, origin]) => ({
     id,
     name,

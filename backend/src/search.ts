@@ -64,7 +64,7 @@ export class SearchService {
     if (waiting + input.storeIds.length > this.config.MAX_PENDING_TASKS) throw new Error('Search queue is at capacity');
     const query = input.query.trim().replace(/\s+/g, ' '), ids = [...new Set(input.storeIds)].sort((a,b) =>
       (storeById.get(a)?.priority ?? 50) - (storeById.get(b)?.priority ?? 50) || a.localeCompare(b));
-    const fingerprint = digest(JSON.stringify(['v4', searchIdentity(query), [...ids].sort(), input.availability, input.filters ?? {}]));
+    const fingerprint = digest(JSON.stringify(['v5', searchIdentity(query), [...ids].sort(), input.availability, input.filters ?? {}]));
     const sharedKey = `shared:${fingerprint}`, lock = randomUUID();
     const existing = await this.state.get<string>(sharedKey);
     if (existing && !input.refresh) { const job = await this.get(existing); if (job && job.state !== 'completed') return { job, reused: true }; }
@@ -105,7 +105,7 @@ export class SearchService {
   }
   private async run(task: SearchTask) {
     const started = Date.now(), store = storeById.get(task.storeId)!;
-    const cacheKey = `result:v4:${store.id}:${digest(searchIdentity(task.query))}`;
+    const cacheKey = `result:v5:${store.id}:${digest(searchIdentity(task.query))}`;
     let result: SourceResult;
     const cached = task.refresh ? null : await this.state.get<SourceResult>(cacheKey);
     if (cached) result = { ...cached, cached: true };

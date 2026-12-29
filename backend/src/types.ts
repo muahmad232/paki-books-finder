@@ -16,6 +16,8 @@ export interface Store {
   sitemapPaths?: string[];
   categoryPaths?: string[];
   retired?: boolean;
+  productData?: 'shopify_ajax';
+  listingOnly?: boolean;
 }
 export interface Offer {
   format?: BookFormat;

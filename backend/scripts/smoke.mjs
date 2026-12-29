@@ -29,6 +29,9 @@ try {
   const registry = await fetch(`${base}/api/v1/stores`), catalog = await registry.json();
   assert.equal(catalog.stores.length, stores.filter(store => !store.retired).length);
   assert.ok(catalog.stores.some(store => store.id === 'kitabx' && store.enabled));
+  assert.ok(catalog.stores.some(store => store.id === 'ilmibookhouse' && store.enabled));
+  assert.ok(catalog.stores.every(store => store.enabled));
+  assert.ok(!catalog.stores.some(store => ['ferozsons', 'paramount', 'booksvilla', 'saeedbookbank', 'darussalam'].includes(store.id)));
   assert.ok(!catalog.stores.some(store => store.id === 'kitabmarkaz-com'));
   const invalid = await fetch(`${base}/api/v1/searches`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'a' }) });
   assert.equal(invalid.status, 400); await invalid.body?.cancel();

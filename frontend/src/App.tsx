@@ -247,7 +247,7 @@ function Home({ state }: { state: CatalogState }) {
             Sang-e-meel<small>PUBLICATIONS</small>
           </span>
           <span className="wordmark-feroz">
-            Ferozsons<small>BOOKS & PUBLICATIONS</small>
+            Readings<small>BOOKS & BEYOND</small>
           </span>
         </div>
         <p className="fine-print centered">

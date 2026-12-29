@@ -119,7 +119,8 @@ test('Readings uses only the public catalogue endpoint and never fetches web /se
   );
 });
 test('robots-excluded search can use allowed sitemap discovery; a partial index miss is not no-match', async () => {
-  const store = storeById.get('paramount')!;
+  // Exercise the sitemap strategy independently of the source's live suspension.
+  const store = { ...storeById.get('paramount')!, enabled: true };
   const seen: string[] = [];
   const http = {
     memo: async (_key: string, _ttl: number, load: () => Promise<unknown>) =>
