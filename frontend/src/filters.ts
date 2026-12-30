@@ -40,7 +40,7 @@ export function languageCode(value: string | null): string {
 }
 export function readFilters(params: URLSearchParams): SearchFilters {
   return {
-    stock: params.get("availability") !== "all",
+    stock: params.get("availability") === "in_stock",
     binding: params.get("format") ?? "",
     language: params.get("language") ?? "all",
     store: params.get("store") ?? "",

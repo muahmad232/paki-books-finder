@@ -18,18 +18,33 @@ export function useBookSearch(
   const [error, setError] = useState(""),
     [starting, setStarting] = useState(false),
     [updatingFilters, setUpdatingFilters] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const creating = useRef<AbortController | undefined>(undefined);
+  const stopView = useRef<(() => void) | undefined>(undefined);
   const latestFilters = useRef(filters);
   latestFilters.current = filters;
   const lastView = useRef<{ id: string; key: string } | undefined>(undefined);
   const key = storeIds.join(","),
     filterKey = viewFilterParams(filters);
+  function cancel() {
+    creating.current?.abort();
+    stopView.current?.();
+    setCancelled(true);
+    setStarting(false);
+    setUpdatingFilters(false);
+    setError("");
+  }
   useEffect(() => {
+    stopView.current?.();
     const controller = new AbortController();
+    creating.current = controller;
     setSnapshot(undefined);
     setJob(undefined);
     setError("");
     setStarting(false);
     setUpdatingFilters(false);
+    setCancelled(false);
+    if (!query) return;
     if (
       query.length < 2 ||
       query.length > 240 ||
@@ -40,6 +55,7 @@ export function useBookSearch(
     }
     setStarting(true);
     const timer = setTimeout(() => {
+      if (controller.signal.aborted) return;
       const criteria = latestFilters.current;
       void request<SearchSnapshot>("/api/v1/searches", {
         method: "POST",
@@ -82,7 +98,7 @@ export function useBookSearch(
   useEffect(() => {
     if (!job) return;
     if (
-      job.state === "completed" &&
+      (job.state === "completed" || cancelled) &&
       lastView.current?.id === job.id &&
       lastView.current.key === filterKey
     ) {
@@ -97,6 +113,12 @@ export function useBookSearch(
     const started = Date.now(),
       path = `/api/v1/searches/${encodeURIComponent(job.id)}`,
       suffix = `?${filterKey}`;
+    const cleanup = () => {
+      controller.abort();
+      stream?.close();
+      clearTimeout(timer);
+    };
+    stopView.current = cleanup;
     setUpdatingFilters(true);
     setError("");
     const fail = (e: unknown) => {
@@ -114,6 +136,11 @@ export function useBookSearch(
         lastView.current = { id: job!.id, key: filterKey };
         setSnapshot(next);
         setUpdatingFilters(false);
+        setJob((current) =>
+          current?.id === next.id && current.state !== next.state
+            ? { ...current, state: next.state }
+            : current,
+        );
       }
     };
     async function poll() {
@@ -127,7 +154,7 @@ export function useBookSearch(
           signal: controller.signal,
         });
         accept(next);
-        if (next.state !== "completed")
+        if (!cancelled && next.state !== "completed")
           timer = setTimeout(() => void poll(), 5000);
       } catch (e) {
         fail(e);
@@ -141,7 +168,7 @@ export function useBookSearch(
       }
     };
     timer = setTimeout(() => {
-      if (job.state === "completed") {
+      if (cancelled || job.state === "completed") {
         void poll();
         return;
       }
@@ -172,10 +199,9 @@ export function useBookSearch(
       stream.onerror = fallback;
     }, 200);
     return () => {
-      controller.abort();
-      stream?.close();
-      clearTimeout(timer);
+      cleanup();
+      if (stopView.current === cleanup) stopView.current = undefined;
     };
-  }, [job, filterKey]);
-  return { snapshot, error, starting, updatingFilters };
+  }, [job, filterKey, cancelled]);
+  return { snapshot, error, starting, updatingFilters, cancelled, cancel };
 }

@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  Check,
   ChevronDown,
   CircleAlert,
   Globe2,
@@ -12,7 +11,6 @@ import {
   LibraryBig,
   Menu,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import {
@@ -35,8 +33,9 @@ import {
 import { ReadingWindow } from "./ReadingWindow";
 import { LandingPage } from "./LandingPage";
 import { ResultFilters } from "./ResultFilters";
+import { BookstoreChooser } from "./BookstoreChooser";
 import { readFilters, offerFormat, formatLabels } from "./filters";
-import type { Catalog, Offer } from "./types";
+import type { Offer } from "./types";
 
 type CatalogState = ReturnType<typeof useCatalog>;
 const recommendations = [
@@ -112,10 +111,18 @@ function SearchForm({
   initial = "",
   compact = false,
   storeIds = [],
+  busy = false,
+  cancelled = false,
+  onSearch,
+  onCancel,
 }: {
   initial?: string;
   compact?: boolean;
   storeIds?: string[];
+  busy?: boolean;
+  cancelled?: boolean;
+  onSearch?: (query: string) => void;
+  onCancel?: () => void;
 }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState("");
@@ -128,8 +135,16 @@ function SearchForm({
   function submit(e: FormEvent) {
     e.preventDefault();
     const query = value.trim();
-    if (query.length < 2 || /[\u0000-\u001f\u007f]/.test(query)) {
+    if (
+      query.length < 2 ||
+      query.length > 240 ||
+      /[\u0000-\u001f\u007f]/.test(query)
+    ) {
       setError("Please enter at least 2 characters.");
+      return;
+    }
+    if (onSearch) {
+      onSearch(query);
       return;
     }
     const params = new URLSearchParams(currentParams);
@@ -165,8 +180,17 @@ function SearchForm({
           />
         </div>
         <button className="button primary" type="submit">
-          Search books <ArrowRight size={17} />
+          {cancelled ? "Start search" : "Search books"} <ArrowRight size={17} />
         </button>
+        {busy && onCancel && (
+          <button
+            className="button cancel-search"
+            type="button"
+            onClick={onCancel}
+          >
+            <X size={16} /> Cancel search
+          </button>
+        )}
       </div>
       <p id="search-hint" className={error ? "form-error" : "search-hint"}>
         {error || "Search by title, author, or ISBN"}
@@ -184,6 +208,18 @@ function Ornament({ className = "" }: { className?: string }) {
   );
 }
 function Home({ state }: { state: CatalogState }) {
+  const [params, setParams] = useSearchParams();
+  const storeIds = (params.get("stores") ?? "").split(",").filter(Boolean);
+  function applySources(ids: string[]) {
+    const next = new URLSearchParams(params);
+    next.set("stores", ids.join(","));
+    setParams(next);
+  }
+  function recommendationUrl(query: string) {
+    const next = new URLSearchParams(params);
+    next.set("q", query);
+    return `/search?${next.toString()}`;
+  }
   return (
     <>
       <section className="hero section-width">
@@ -198,11 +234,19 @@ function Home({ state }: { state: CatalogState }) {
             Somewhere, your book is waiting.
             <br className="desktop-break" /> Let’s find the shelf it’s on.
           </p>
-          <SearchForm />
+          <SearchForm storeIds={storeIds} />
+          <BookstoreChooser
+            catalog={state.catalog}
+            error={state.error}
+            loading={state.loading}
+            onRetry={state.retry}
+            storeIds={storeIds}
+            onApply={applySources}
+          />
           <div className="search-starters">
             <span>A little inspiration</span>
             {recommendations.slice(0, 3).map((q) => (
-              <Link key={q} to={`/search?q=${encodeURIComponent(q)}`}>
+              <Link key={q} to={recommendationUrl(q)}>
                 {q}
                 <ArrowUpRight size={12} />
               </Link>
@@ -419,24 +463,15 @@ function OfferCard({ offer }: { offer: Offer }) {
     </article>
   );
 }
-function SearchPage({ catalog }: { catalog?: Catalog }) {
+function SearchPage({ state }: { state: CatalogState }) {
+  const { catalog } = state;
   const [params, setParams] = useSearchParams();
   const query = (params.get("q") || "").trim();
   const storeIds = (params.get("stores") || "").split(",").filter(Boolean);
   const [attempt, setAttempt] = useState(0);
   const filters = readFilters(params);
-  const { snapshot, error, starting, updatingFilters } = useSearch(
-    query,
-    storeIds,
-    attempt,
-    filters,
-  );
-  const stock = filters.stock;
-  const [choosing, setChoosing] = useState(false),
-    [draft, setDraft] = useState<string[]>([]);
-  useEffect(() => {
-    setChoosing(false);
-  }, [query, storeIds.join(",")]);
+  const { snapshot, error, starting, updatingFilters, cancelled, cancel } =
+    useSearch(query, storeIds, attempt, filters);
   const offers = snapshot?.offers ?? [];
   const totalOffers = snapshot?.totalOffers ?? offers.length;
   const filtered = filterOffers(offers, filters);
@@ -453,7 +488,7 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
       !value ||
       (key === "language" && value === "all") ||
       (key === "sort" && value === "relevance") ||
-      (key === "availability" && value === "in_stock")
+      (key === "availability" && value === "all")
     )
       next.delete(key);
     else next.set(key, value);
@@ -485,19 +520,22 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
     if (includeAll) next.set("availability", "all");
     setParams(next);
   }
-  const busy = starting || snapshot?.state === "running";
+  const busy = !cancelled && (starting || snapshot?.state === "running");
   const progress = snapshot?.progress;
-  function openPicker() {
-    setDraft(storeIds.length ? storeIds : (catalog?.defaultStoreIds ?? []));
-    setChoosing(!choosing);
-  }
-  function applySources() {
+  function applySources(ids: string[]) {
     const next = new URLSearchParams(params);
-    next.set("stores", draft.join(","));
-    if (next.get("store") && !draft.includes(next.get("store")!))
+    next.set("stores", ids.join(","));
+    if (next.get("store") && !ids.includes(next.get("store")!))
       next.delete("store");
+    if (next.toString() === params.toString()) setAttempt((value) => value + 1);
     setParams(next);
-    setChoosing(false);
+  }
+  function startSearch(value: string) {
+    const next = new URLSearchParams(params);
+    next.set("q", value);
+    if (next.toString() === params.toString())
+      setAttempt((current) => current + 1);
+    else setParams(next);
   }
   return (
     <div className="search-page section-width">
@@ -506,103 +544,25 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
         <h1>
           Let’s find your next read<span className="brass">.</span>
         </h1>
-        <SearchForm initial={query} compact storeIds={storeIds} />
+        <SearchForm
+          initial={query}
+          compact
+          storeIds={storeIds}
+          busy={busy}
+          cancelled={cancelled}
+          onSearch={startSearch}
+          onCancel={cancel}
+        />
       </div>
-      <div className="search-source-control">
-        <span>
-          <LibraryBig size={16} />
-          {storeIds.length
-            ? `${storeIds.length} selected bookstores`
-            : "Searching our default bookstores"}
-        </span>
-        <button
-          className="text-button"
-          aria-expanded={choosing}
-          aria-controls="source-picker"
-          onClick={openPicker}
-        >
-          <SlidersHorizontal size={15} /> Choose bookstores{" "}
-          <ChevronDown size={14} />
-        </button>
-      </div>
-      {choosing && (
-        <section
-          id="source-picker"
-          className="source-picker"
-          aria-label="Choose bookstores"
-        >
-          <div className="picker-heading">
-            <div>
-              <h3>Your search, your shelves.</h3>
-              <p>
-                Default sources are selected for you. Other sources are
-                experimental and may be unavailable.
-              </p>
-            </div>
-            <button
-              className="icon-button"
-              aria-label="Close bookstore selection"
-              onClick={() => setChoosing(false)}
-            >
-              <X size={20} />
-            </button>
-          </div>
-          {catalog ? (
-            <>
-              <div className="source-options">
-                {catalog.stores.map((s) => (
-                  <label key={s.id} className={!s.enabled ? "disabled" : ""}>
-                    <input
-                      type="checkbox"
-                      disabled={!s.enabled}
-                      checked={draft.includes(s.id)}
-                      onChange={(e) =>
-                        setDraft((d) =>
-                          e.target.checked
-                            ? [...d, s.id]
-                            : d.filter((id) => id !== s.id),
-                        )
-                      }
-                    />
-                    <span>
-                      {s.name}
-                      <small>
-                        {!s.enabled
-                          ? "Not searchable"
-                          : s.defaultSelected
-                            ? "Default source"
-                            : "Experimental source"}
-                      </small>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <div className="picker-actions">
-                <button
-                  className="text-button"
-                  onClick={() => setDraft(catalog.defaultStoreIds)}
-                >
-                  Reset to defaults
-                </button>
-                <button
-                  className="button primary"
-                  disabled={!draft.length}
-                  onClick={applySources}
-                >
-                  Search {draft.length}{" "}
-                  {draft.length === 1 ? "bookstore" : "bookstores"}{" "}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <p>
-              The bookstore list is unavailable. Close this panel to use the
-              default sources.
-            </p>
-          )}
-        </section>
-      )}
+      <BookstoreChooser
+        catalog={catalog}
+        error={state.error}
+        loading={state.loading}
+        onRetry={state.retry}
+        storeIds={storeIds}
+        onApply={applySources}
+        searchOnApply={!!query}
+      />
       <section className="results-section" aria-labelledby="results-title">
         <div className="results-heading">
           <div>
@@ -623,12 +583,25 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             {updatingFilters
               ? "Updating filters…"
               : busy
-                ? "Checking the shelves"
+                ? snapshot
+                  ? `${filtered.length} ${filtered.length === 1 ? "listing" : "listings"} so far`
+                  : "Starting search…"
                 : snapshot
                   ? `${filtered.length} ${filtered.length === 1 ? "listing" : "listings"}`
                   : ""}
           </div>
         </div>
+        {cancelled && (
+          <div className="search-status-panel" role="status">
+            <strong>Search updates stopped.</strong>
+            <p>
+              {snapshot?.offers.length
+                ? "Results received so far are kept below."
+                : "No listings had arrived before cancellation."}{" "}
+              Use Start search above to check again.
+            </p>
+          </div>
+        )}
         {error && (
           <div className="error-panel" role="alert">
             <CircleAlert size={22} />
@@ -694,21 +667,26 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             including a paced retry when the store is busy.
           </p>
         )}
-        {stock &&
-          (offers.some((offer) => offer.availability !== "in_stock") ||
-            snapshot?.sources.some(
-              (source) => source.matchedOffers > source.availableOffers,
-            )) && (
-            <p className="fine-print" style={{ marginBottom: "18px" }}>
-              Other stock statuses were also found.{" "}
-              <button
-                className="text-button"
-                onClick={() => setFilter("availability", "all")}
-              >
-                Show all returned listings <ArrowRight size={13} />
+        {snapshot && totalOffers > 0 && !updatingFilters && (
+          <div className="listing-summary" role="status">
+            <div>
+              <strong>
+                {totalOffers} {totalOffers === 1 ? "listing" : "listings"} found
+                {busy ? " so far" : ""}.
+              </strong>{" "}
+              <span>
+                {filtered.length === totalOffers
+                  ? "All returned listings are shown below."
+                  : `${filtered.length} shown; ${totalOffers - filtered.length} hidden by your filters.`}
+              </span>
+            </div>
+            {filtered.length < totalOffers && (
+              <button className="button" onClick={() => clearFilters(true)}>
+                Show all found listings <ArrowRight size={15} />
               </button>
-            </p>
-          )}
+            )}
+          </div>
+        )}
         {filtered.length > 0 && (
           <div className="offers-grid">
             {filtered.map((o) => (
@@ -730,30 +708,29 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
             </p>
           </div>
         )}
-        {!busy && !updatingFilters && snapshot && !filtered.length && (
-          <div className="empty-state">
-            <BookOpen size={40} strokeWidth={1} />
-            <h3>
-              {totalOffers
-                ? "A different shelf, perhaps?"
-                : progress?.failed === progress?.total
-                  ? "We couldn’t check the shelves this time."
-                  : "This chapter is still waiting to be found."}
-            </h3>
-            <p>
-              {totalOffers
-                ? "No listings match these filters. Try including other stock statuses or clearing the format, language, price and store filters."
-                : progress?.failed
-                  ? "Some bookstores couldn’t be checked. This does not mean the book is unavailable. Try another search or check those stores directly."
-                  : "No matching listings were returned. Try a shorter title, the author’s name, or an exact ISBN."}
-            </p>
-            {totalOffers > 0 && (
-              <button className="button" onClick={() => clearFilters(true)}>
-                Show all listings <ArrowRight size={15} />
-              </button>
-            )}
-          </div>
-        )}
+        {!busy &&
+          !cancelled &&
+          !updatingFilters &&
+          snapshot &&
+          !filtered.length && (
+            <div className="empty-state">
+              <BookOpen size={40} strokeWidth={1} />
+              <h3>
+                {totalOffers
+                  ? "Books were found, but your filters hide them."
+                  : progress?.failed === progress?.total
+                    ? "We couldn’t check the shelves this time."
+                    : "This chapter is still waiting to be found."}
+              </h3>
+              <p>
+                {totalOffers
+                  ? "No listings match these filters. Try including other stock statuses or clearing the format, language, price and store filters."
+                  : progress?.failed
+                    ? "Some bookstores couldn’t be checked. This does not mean the book is unavailable. Try another search or check those stores directly."
+                    : "No matching listings were returned. Try a shorter title, the author’s name, or an exact ISBN."}
+              </p>
+            </div>
+          )}
         {snapshot && (
           <details className="coverage">
             <summary>
@@ -781,7 +758,9 @@ function SearchPage({ catalog }: { catalog?: Catalog }) {
                         s.status === "matched" ? "source-success" : "muted"
                       }
                     >
-                      {sourceLabels[s.status]}
+                      {cancelled && s.status === "pending"
+                        ? "Updates stopped"
+                        : sourceLabels[s.status]}
                       {s.cached ? " · Recent cached check" : ""}
                     </span>
                   </li>
@@ -1025,10 +1004,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/find" element={<Home state={state} />} />
-          <Route
-            path="/search"
-            element={<SearchPage catalog={state.catalog} />}
-          />
+          <Route path="/search" element={<SearchPage state={state} />} />
           <Route
             path="/bookstores"
             element={<BookstoresPage state={state} />}

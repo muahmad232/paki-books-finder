@@ -38,6 +38,8 @@ KitabKhoj does not process orders or payments. Retailer stock and prices are obs
 
 Frontend routes: `/` (landing page), `/find`, `/search?q=...`, `/bookstores`, and `/how-it-works`.
 
+On `/find`, visitors can choose bookstores before submitting their first search, or cancel draft selections without sending a search request. Results show all returned stock statuses by default with explicit badges; **In stock only** remains an opt-in filter. Found/shown counts and a visible filter-reset action keep matches discoverable without opening the coverage note. **Cancel search** stops the browser's pending request/live updates and retains received results; **Start search** submits again. Already accepted shared backend jobs are not deleted or cancelled by this client-side control.
+
 ## Architecture and backend workflow
 
 The diagram below describes the **Redis-backed production path**. GitHub renders the Mermaid diagrams directly.
@@ -431,6 +433,7 @@ Free hosting has sleep, resource and usage limits; do not assume an always-on sc
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Root `npm run dev` fails                      | Run the command inside `backend` or `frontend`; they are separate npm applications.                                                                  |
 | Backend will not start                        | Validate environment variables, dependency connections, migration permissions and the `pakistanbooks` schema.                                        |
+| Vite `/api/v1/stores` reports `ECONNREFUSED` | Keep the backend running with `npm run dev` inside `backend`, and verify `http://127.0.0.1:4000/health/ready`. The local proxy targets that host on port 4000. Once ready, click **Retry bookstores** in the picker. |
 | Supabase connection fails on a hosted network | Verify the session-pooler URI, URL-encoded password, network access and CA configuration. Keep TLS verification enabled.                             |
 | Redis cannot connect                          | Use the native TCP endpoint and matching TLS settings; check provider access rules. A database display name is not a connection URL.                 |
 | BullMQ jobs are not processed                 | Check `SERVICE_ROLE`, worker health, matching Redis prefixes and `noeviction`. An API-only deployment needs a separate worker.                       |

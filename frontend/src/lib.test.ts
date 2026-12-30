@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { filterOffers, priceLabel, safeUrl } from "./lib";
 import type { Offer } from "./types";
-import { offerFormat } from "./filters";
+import { offerFormat, readFilters, viewFilterParams } from "./filters";
 
 function offer(overrides: Partial<Offer>): Offer {
   return {
@@ -26,6 +26,18 @@ function offer(overrides: Partial<Offer>): Offer {
   };
 }
 describe("store listings", () => {
+  it("shows all returned stock statuses by default and preserves explicit in-stock links", () => {
+    const defaults = readFilters(new URLSearchParams());
+    expect(defaults.stock).toBe(false);
+    expect(
+      new URLSearchParams(viewFilterParams(defaults)).get("availability"),
+    ).toBe("all");
+    const explicit = readFilters(new URLSearchParams("availability=in_stock"));
+    expect(explicit.stock).toBe(true);
+    expect(
+      new URLSearchParams(viewFilterParams(explicit)).get("availability"),
+    ).toBe("in_stock");
+  });
   it("filters normalized formats and languages without guessing missing formats", () => {
     const items = [
       offer({ id: "hard", binding: "Hardback", language: "ur" }),

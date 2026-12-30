@@ -166,7 +166,7 @@ test("landing page introduces KitabKhoj and leads into search", async ({
     .filter({ hasText: "Atomic Habits" })
     .click();
   await expect(page).toHaveURL(/\/search\?q=Atomic%20Habits/);
-  await expect(page.locator(".offer-card")).toHaveCount(1);
+  await expect(page.locator(".offer-card")).toHaveCount(2);
 });
 
 test("reading room, search, progressive results and stock filters", async ({
@@ -190,12 +190,14 @@ test("reading room, search, progressive results and stock filters", async ({
     page.getByRole("heading", { name: "Where we found it" }),
   ).toBeVisible();
   await expect(page.getByText("2 of 2 bookstores checked")).toBeVisible();
-  await expect(page.locator(".offer-card")).toHaveCount(1);
+  await expect(page.locator(".offer-card")).toHaveCount(2);
   await expect(page.getByText("Rs. 1,199")).toBeVisible();
   await expect(page.getByText("1 store couldn’t be checked")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: /View at store/ }),
+    page.getByRole("link", { name: /View at store/ }).first(),
   ).toHaveAttribute("rel", "noopener noreferrer");
+  await page.getByLabel("In stock only").check();
+  await expect(page.locator(".offer-card")).toHaveCount(1);
   await page.getByLabel("In stock only").uncheck();
   await expect(page.locator(".offer-card")).toHaveCount(2);
   await page.getByLabel("Filter by binding").selectOption("hardcover");
@@ -365,7 +367,7 @@ test("polling fallback completes when streaming fails", async ({ page }) => {
     route.fulfill({ json: complete }),
   );
   await page.goto("/search?q=Atomic+Habits");
-  await expect(page.locator(".offer-card")).toHaveCount(1, { timeout: 12_000 });
+  await expect(page.locator(".offer-card")).toHaveCount(2, { timeout: 12_000 });
   await expect(page.getByText("2 of 2 bookstores checked")).toBeVisible();
 });
 
@@ -401,14 +403,15 @@ test("Readings list prices and unconfirmed stock remain explicit", async ({
   await expect(
     page.getByText("List price: Rs. 4,295", { exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".offer-card")).toHaveCount(1);
-  await page
-    .getByRole("button", { name: "Show all returned listings" })
-    .click();
+  await expect(page.getByLabel("In stock only")).not.toBeChecked();
+  await expect(page.locator(".coverage")).not.toHaveAttribute("open");
   await expect(
     page.getByText("Stock unconfirmed", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".offer-card")).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: "Show all found listings" }),
+  ).toHaveCount(0);
   await noOverflow(page);
 });
 
