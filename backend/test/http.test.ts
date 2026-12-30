@@ -7,6 +7,13 @@ import { storeById } from '../src/stores.js';
 import { SourceError } from '../src/types.js';
 
 const settings = () => ({ ...readConfig({ NODE_ENV: 'test' }), DOMAIN_INTERVAL_MS: 0 });
+
+test('dense markup is rejected before DOM parsing even when the body fits its byte budget', async () => {
+  const config = { ...settings(), HTTP_MAX_MARKUP_TAGS: 100 }, state = new State(config), http = new StoreHttp(config, state), store = storeById.get('bookcorner')!;
+  const stub = mock.method(globalThis, 'fetch', async (input: string | URL | Request) => new Response(String(input).endsWith('/robots.txt') ? 'User-agent: *\nAllow: /' : '<div></div>'.repeat(101), { headers: { 'content-type': 'text/html' } }));
+  try { await assert.rejects(http.html(store, `${store.origin}/book`, AbortSignal.timeout(5000)), (e: unknown) => e instanceof SourceError && e.status === 'unsupported' && e.message.includes('DOM size')); }
+  finally { stub.mock.restore(); await state.close(); }
+});
 test('HTTP 429 records cooldown and suppresses subsequent requests', async () => {
   const config = settings(), state = new State(config), http = new StoreHttp(config, state), store = storeById.get('bookcorner')!;
   let calls = 0;

@@ -28,6 +28,20 @@ services:
         value: "2"
       - key: MAX_PENDING_TASKS
         value: "120"
+      - key: MAX_PENDING_BATCHES
+        value: "4"
+      - key: NODE_OPTIONS
+        value: "--max-old-space-size=256"
+      - key: MEMORY_SOFT_LIMIT_MB
+        value: "384"
+      - key: HEAP_SOFT_LIMIT_MB
+        value: "192"
+      - key: HTTP_MAX_BYTES
+        value: "1000000"
+      - key: HTTP_MAX_MARKUP_TAGS
+        value: "20000"
+      - key: MAX_LIVE_STREAMS
+        value: "8"
       - key: REDIS_PREFIX
         value: kitabkhoj-production
       - key: REQUIRE_DATABASE

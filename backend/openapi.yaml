@@ -90,6 +90,59 @@ paths:
         '400': { description: Invalid request }
         '429': { description: API rate limit exceeded }
         '503': { description: Queue unavailable }
+  /api/v1/batches:
+    post:
+      summary: Accept an entire book list and incrementally schedule bounded source checks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [queries]
+              properties:
+                queries:
+                  type: array
+                  minItems: 2
+                  maxItems: 20
+                  items: { type: string, minLength: 2, maxLength: 240 }
+                storeIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 32
+                  items: { type: string }
+      responses:
+        '202': { description: Batch ID, expiry, and all book statuses/snapshots }
+        '400': { description: Invalid or duplicate queries or invalid source IDs }
+        '413': { description: Request or combined results exceed configured size limit }
+        '429': { description: API rate limit exceeded }
+        '503': { description: Queue capacity or memory pressure; retry later }
+  /api/v1/batches/{id}:
+    get:
+      summary: Combined book-list progress and results without starting new searches
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Combined batch snapshot }
+        '404': { description: Batch expired or not found }
+        '413': { description: Combined result too large; select fewer books or stores }
+        '503': { description: Snapshot capacity or memory pressure }
+  /api/v1/batches/{id}/events:
+    get:
+      summary: One SSE stream for the whole book list, with polling fallback
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: snapshot, complete, expired, unavailable and reconnect events }
+        '404': { description: Batch expired or not found }
+        '503': { description: Stream capacity or memory pressure }
   /api/v1/searches/{id}:
     get:
       summary: Poll search results

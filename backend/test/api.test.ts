@@ -10,6 +10,23 @@ import { SearchService } from '../src/search.js';
 import { SourceError, type Offer } from '../src/types.js';
 import { stores } from '../src/stores.js';
 
+test('multi-book progress reads and catalog do not consume search creation allowance', async () => {
+  const config = readConfig({ NODE_ENV: 'test', RATE_LIMIT_MAX: '2', LOG_LEVEL: 'silent' });
+  const logger = pino({ level: 'silent' });
+  const service = new SearchService(config, new State(config), new Database(config), logger);
+  await service.initialize();
+  const app = createApp(config, service, logger);
+  try {
+    for (let index = 0; index < 8; index++) assert.equal((await request(app).get('/api/v1/stores')).status, 200);
+    assert.equal((await request(app).get('/api/v1/stores')).status, 429);
+    // Invalid searches count too, but GET metadata cannot exhaust their quota.
+    assert.equal((await request(app).post('/api/v1/searches').send({ query: 'a' })).status, 400);
+    assert.equal((await request(app).get('/api/v1/search/?q=a')).status, 400);
+    assert.equal((await request(app).get('/api/V1/SEARCH?q=a')).status, 429);
+    assert.equal((await request(app).post('/api/v1/searches').send({ query: 'a' })).status, 429);
+  } finally { await service.close(); }
+});
+
 test('HTTP API validates sources, streams results, caches and distinguishes failure from no match', async () => {
   const config = readConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', DEFAULT_STORE_IDS: 'bookcorner', RATE_LIMIT_MAX: '1000' });
   const logger = pino({ level: 'silent' }); let calls = 0;

@@ -5,6 +5,7 @@ import { State } from './state.js';
 import { parseRobots, robotsAllows } from './robots.js';
 import { SourceError, type Store } from './types.js';
 import { safePublicUrl } from './normalize.js';
+import { Resources } from './resources.js';
 
 type Policy = ReturnType<typeof parseRobots>;
 export class StoreHttp {
@@ -59,6 +60,7 @@ export class StoreHttp {
     }
   }
   private async request(store: Store, url: string, signal: AbortSignal, robots: boolean, crawlDelay: number, policy?: Policy, json = false, form?: string): Promise<string> {
+    if (new Resources(this.config).pressured) throw new SourceError('error', 'Server memory pressure; source was not fetched. Retry later.');
     const token = randomUUID(), lockKey = `domain-lock:${store.id}`;
     // Waiting for another request/crawl delay must not consume the socket timeout.
     let activeSignal = signal;
@@ -121,6 +123,14 @@ export class StoreHttp {
         while (true) { const { done, value } = await reader.read(); if (done) break; bytes += value.byteLength;
           if (bytes > this.config.HTTP_MAX_BYTES) { await reader.cancel(); throw new SourceError('unsupported', 'Source response exceeds configured byte limit'); } chunks.push(value); }
         const html = Buffer.concat(chunks).toString('utf8');
+        // Dense markup can have a much larger DOM than its byte size suggests.
+        // Bound it before handing it to Cheerio/XML parsers.
+        if (!json) {
+          const tags = /<[a-z][\w:-]*(?=[\s/>])/gi; let count = 0;
+          while (tags.exec(html)) if (++count > this.config.HTTP_MAX_MARKUP_TAGS)
+            throw new SourceError('unsupported', 'Source markup exceeds the safe DOM size limit');
+        }
+        if (new Resources(this.config).pressured) throw new SourceError('error', 'Server memory pressure; source was not parsed. Retry later.');
         if (/<title[^>]*>\s*(?:just a moment|access denied|attention required)/i.test(html) || /cf-chl-widget|id=["']challenge-running/i.test(html)) throw new SourceError('unsupported', 'Source returned an access challenge; no bypass attempted');
         return html;
       }

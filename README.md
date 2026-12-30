@@ -36,7 +36,9 @@ KitabKhoj does not process orders or payments. Retailer stock and prices are obs
 - Cached source results, concurrent-search deduplication, bounded queues and per-retailer pacing.
 - Health endpoints, connection checks, synthetic tests and explicit live-source audit commands.
 
-Frontend routes: `/` (landing page), `/find`, `/search?q=...`, `/bookstores`, and `/how-it-works`.
+Frontend routes: `/` (landing page), `/find`, `/search?q=...`, `/multi-book`, `/bookstores`, and `/how-it-works`.
+
+**Find multiple books** (`/multi-book`) accepts all 2–20 distinct titles or ISBNs in one batch request, with one combined results stream and polling fallback. A Redis-backed dispatcher incrementally feeds bookstore tasks through the bounded queue; the Render blueprint retains two active source checks globally. Results are grouped by bookstore: a complete group needs a distinct product link for every requested book. All-in-stock groups appear first; complete listings with unknown/sold-out/pre-order stock are explicitly labelled separately. Partial groups and failed checks remain visible without claiming missing books are unavailable. Users can choose bookstores, add/remove rows, cancel live checks, and search the list again. Cancellation stops browser requests/updates, not already accepted shared backend jobs. Results are candidate matches to verify at the store, not a combined shopping cart or a guarantee of availability.
 
 On `/find`, visitors can choose bookstores before submitting their first search, or cancel draft selections without sending a search request. Results show all returned stock statuses by default with explicit badges; **In stock only** remains an opt-in filter. Found/shown counts and a visible filter-reset action keep matches discoverable without opening the coverage note. **Cancel search** stops the browser's pending request/live updates and retains received results; **Start search** submits again. Already accepted shared backend jobs are not deleted or cancelled by this client-side control.
 

@@ -66,6 +66,9 @@ export function LandingPage() {
             <Link className="button primary" to="/find">
               Find your next book <ArrowRight size={17} />
             </Link>
+            <Link className="button" to="/multi-book">
+              Find multiple books <ArrowRight size={17} />
+            </Link>
             <Link className="text-link" to="/how-it-works">
               How it works <ArrowUpRight size={15} />
             </Link>
@@ -103,9 +106,11 @@ export function LandingPage() {
           <i>✧</i>
           <span>Liberty Books</span>
           <i>✧</i>
-          <span>Sang-e-meel</span>
+          <span>Readings</span>
           <i>✧</i>
           <span>SuperBooks</span>
+          <i>✧</i>
+          <span>Books Turner</span>
         </div>
         <p>
           Sources in our directory. Live search coverage varies.{" "}

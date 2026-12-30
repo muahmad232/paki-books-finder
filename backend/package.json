@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "smoke": "node scripts/smoke.mjs",
+    "check:batch-memory": "node --max-old-space-size=256 scripts/check-batch-memory.mjs",
     "db:migrate": "tsx src/migrate.ts",
     "db:migrate:production": "node dist/migrate.js",
     "check:connections": "tsx src/check-connections.ts",

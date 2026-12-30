@@ -16,6 +16,18 @@ export class State {
   }
   key(key: string) { return `${this.config.REDIS_PREFIX}:${key}`; }
   async connect() { if (this.redis) await this.redis.connect(); }
+  async exists(key: string) {
+    if (this.redis) return await this.redis.exists(this.key(key)) === 1;
+    const item = this.memory.get(this.key(key));
+    return !!item && item.expires > Date.now();
+  }
+  async extend(key: string, token: string, milliseconds: number) {
+    const name = this.key(key), value = JSON.stringify(token);
+    if (this.redis) return Number(await this.redis.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('pexpire',KEYS[1],ARGV[2]) else return 0 end", 1, name, value, milliseconds)) === 1;
+    const item = this.memory.get(name);
+    if (!item || item.expires <= Date.now() || item.value !== value) return false;
+    item.expires = Date.now() + milliseconds; return true;
+  }
   async get<T>(key: string): Promise<T | null> {
     const name = this.key(key);
     if (this.redis) {

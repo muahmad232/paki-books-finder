@@ -20,6 +20,7 @@ The local proxy targets `http://127.0.0.1:4000` explicitly. Keep both dev server
 - `/`: landing page introducing KitabKhoj, with reading suggestions and links into search.
 - `/find`: reading room, title/author/ISBN search, bookstore selection before the first search, and suggested search links that preserve the selection. Applying or cancelling the picker here does not start a search.
 - `/search?q=...`: shareable search, live SSE results, 5-second polling fallback, source selection, stock/format/store filters and PKR price sorting.
+- `/multi-book`: **Find multiple books**, a 2–20-book list editor with bookstore selection. Submits every title in one `POST /api/v1/batches`, with one combined SSE stream and polling fallback. The backend incrementally feeds a bounded source queue; no frontend two-book gate remains. Results intersect by store and assign distinct product links per book. Complete in-stock groups rank first; other complete listings have explicit stock badges. Partial matches and failed checks are separate. Cancel stops browser requests/updates and preserves received results, but accepted shared backend work can finish. Draft edits apply only to the next submission. No combined cart or automatic purchase is created.
 - `/bookstores`: directory loaded from the API, with searchable/default/experimental states.
 - `/how-it-works`: search explanation and FAQs.
 - Unknown routes show a recovery page.

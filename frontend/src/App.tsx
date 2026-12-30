@@ -34,6 +34,7 @@ import { ReadingWindow } from "./ReadingWindow";
 import { LandingPage } from "./LandingPage";
 import { ResultFilters } from "./ResultFilters";
 import { BookstoreChooser } from "./BookstoreChooser";
+import { MultiBookPage } from "./MultiBookPage";
 import { readFilters, offerFormat, formatLabels } from "./filters";
 import type { Offer } from "./types";
 
@@ -98,6 +99,7 @@ function Header() {
         >
           Find a book
         </NavLink>
+        <NavLink to="/multi-book">Find multiple books</NavLink>
         <NavLink to="/bookstores">Bookstores</NavLink>
         <NavLink to="/how-it-works">How it works</NavLink>
       </nav>
@@ -986,7 +988,7 @@ function PageEffects() {
   ].join("|");
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = `${["/search", "/find"].includes(location.pathname) ? "Find a book" : location.pathname === "/bookstores" ? "Bookstores" : location.pathname === "/how-it-works" ? "How it works" : "One search. More shelves."} — KitabKhoj`;
+    document.title = `${location.pathname === "/multi-book" ? "Find multiple books" : ["/search", "/find"].includes(location.pathname) ? "Find a book" : location.pathname === "/bookstores" ? "Bookstores" : location.pathname === "/how-it-works" ? "How it works" : "One search. More shelves."} — KitabKhoj`;
   }, [navigationKey]);
   return null;
 }
@@ -1005,6 +1007,7 @@ export function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/find" element={<Home state={state} />} />
           <Route path="/search" element={<SearchPage state={state} />} />
+          <Route path="/multi-book" element={<MultiBookPage state={state} />} />
           <Route
             path="/bookstores"
             element={<BookstoresPage state={state} />}

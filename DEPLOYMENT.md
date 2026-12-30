@@ -39,6 +39,13 @@ Keep `backend/.env` and `frontend/.env*` private. Enter backend credentials in R
 | `DATABASE_POOL_MAX` | `2` |
 | `STORE_CONCURRENCY` | `2` |
 | `MAX_PENDING_TASKS` | `120` |
+| `MAX_PENDING_BATCHES` | `4` |
+| `NODE_OPTIONS` | `--max-old-space-size=256` |
+| `MEMORY_SOFT_LIMIT_MB` | `384` |
+| `HEAP_SOFT_LIMIT_MB` | `192` |
+| `HTTP_MAX_BYTES` | `1000000` |
+| `HTTP_MAX_MARKUP_TAGS` | `20000` |
+| `MAX_LIVE_STREAMS` | `8` |
 | `REDIS_PREFIX` | `kitabkhoj-production` |
 | `TRUST_PROXY` | `1` for a direct Render service, with no additional proxy in front |
 | `CORS_ORIGINS` | Initially `http://localhost:5173`; replace with the actual Vercel HTTPS origin in step 4 |

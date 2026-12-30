@@ -37,11 +37,16 @@ export interface SearchInput {
   query: string; storeIds: string[]; availability: 'in_stock' | 'all'; refresh: boolean;
 }
 export interface SearchJob {
+  batchId?: string;
   filters?: OfferFilters;
   id: string; query: string; availability: 'in_stock' | 'all'; state: 'running' | 'completed';
   createdAt: string; expiresAt: string; sources: SourceResult[];
 }
 export interface SearchTask { jobId: string; storeId: string; query: string; refresh: boolean }
+export interface BatchJob {
+  id: string; queries: string[]; storeIds: string[]; jobIds: string[];
+  cursor: number; createdAt: string; expiresAt: string;
+}
 export class SourceError extends Error {
   constructor(public readonly status: Exclude<SourceStatus, 'pending' | 'matched' | 'no_match'>, message: string, public readonly retryAt?: string) {
     super(message); this.name = 'SourceError';

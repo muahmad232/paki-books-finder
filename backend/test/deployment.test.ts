@@ -37,9 +37,9 @@ test('one trusted ingress hop separates rate limits and ignores spoofed leftmost
   try {
     const app = createApp(config, service, logger);
     for (const address of ['192.0.2.1, 198.51.100.1', '192.0.2.2, 198.51.100.1']) {
-      assert.equal((await request(app).get('/api/v1/stores').set('X-Forwarded-For', address)).status, 200);
+      assert.equal((await request(app).post('/api/v1/searches').set('X-Forwarded-For', address).send({ query: 'a' })).status, 400);
     }
-    assert.equal((await request(app).get('/api/v1/stores').set('X-Forwarded-For', '192.0.2.3, 198.51.100.1')).status, 429);
-    assert.equal((await request(app).get('/api/v1/stores').set('X-Forwarded-For', '198.51.100.2')).status, 200);
+    assert.equal((await request(app).post('/api/v1/searches').set('X-Forwarded-For', '192.0.2.3, 198.51.100.1').send({ query: 'a' })).status, 429);
+    assert.equal((await request(app).post('/api/v1/searches').set('X-Forwarded-For', '198.51.100.2').send({ query: 'a' })).status, 400);
   } finally { await service.close(); }
 });

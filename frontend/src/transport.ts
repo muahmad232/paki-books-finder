@@ -21,7 +21,9 @@ export async function request<T>(
           ? "This search has expired. Start a fresh search to check the shelves again."
           : response.status === 400
             ? "Please check your search, filters and selected bookstores."
-            : "We couldn’t reach the search service. Please try again shortly.";
+            : response.status === 413
+              ? "This book list or its results are too large. Try fewer books or bookstores."
+              : "We couldn’t reach the search service. Please try again shortly.";
     throw new ApiError(message, response.status);
   }
   return response.json() as Promise<T>;
