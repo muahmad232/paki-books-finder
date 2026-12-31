@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiUrl, request } from "./transport";
 import { requestFilters, viewFilterParams } from "./filters";
 import type { SearchFilters, SearchSnapshot } from "./types";
+import { useSearchSession } from "./SearchSession";
 
 export function useBookSearch(
   query: string,
@@ -9,21 +10,49 @@ export function useBookSearch(
   attempt: number,
   filters: SearchFilters,
 ) {
-  const [snapshot, setSnapshot] = useState<SearchSnapshot>();
-  const [job, setJob] = useState<{
-    id: string;
-    state: string;
-    filterKey: string;
-  }>();
-  const [error, setError] = useState(""),
+  const session = useSearchSession();
+  const identity = JSON.stringify([
+    query.trim().replace(/\s+/g, " ").toLowerCase(),
+    [...storeIds].sort(),
+  ]);
+  const remembered =
+    session.current.single?.key === identity
+      ? session.current.single
+      : undefined;
+  const previousAttempt = useRef(attempt);
+  const [snapshot, setSnapshot] = useState<SearchSnapshot | undefined>(
+    remembered?.snapshot,
+  );
+  const [job, setJob] = useState<
+    | {
+        id: string;
+        state: string;
+        filterKey: string;
+      }
+    | undefined
+  >(
+    remembered?.snapshot
+      ? {
+          id: remembered.snapshot.id,
+          state: remembered.snapshot.state,
+          filterKey: remembered.filterKey,
+        }
+      : undefined,
+  );
+  const [error, setError] = useState(remembered?.error ?? ""),
     [starting, setStarting] = useState(false),
     [updatingFilters, setUpdatingFilters] = useState(false);
-  const [cancelled, setCancelled] = useState(false);
+  const [cancelled, setCancelled] = useState(remembered?.cancelled ?? false);
+  const cancellation = useRef(remembered?.cancelled ?? false);
   const creating = useRef<AbortController | undefined>(undefined);
   const stopView = useRef<(() => void) | undefined>(undefined);
   const latestFilters = useRef(filters);
   latestFilters.current = filters;
-  const lastView = useRef<{ id: string; key: string } | undefined>(undefined);
+  const lastView = useRef<{ id: string; key: string } | undefined>(
+    remembered?.snapshot
+      ? { id: remembered.snapshot.id, key: remembered.filterKey }
+      : undefined,
+  );
   const key = storeIds.join(","),
     filterKey = viewFilterParams(filters);
   function cancel() {
@@ -33,17 +62,59 @@ export function useBookSearch(
     setStarting(false);
     setUpdatingFilters(false);
     setError("");
+    cancellation.current = true;
+    session.current.single = {
+      key: identity,
+      snapshot,
+      filterKey: lastView.current?.key ?? filterKey,
+      cancelled: true,
+      error: "",
+    };
+  }
+  function remember(next: SearchSnapshot, viewKey: string) {
+    session.current.single = {
+      key: identity,
+      snapshot: next,
+      filterKey: viewKey,
+      cancelled: cancellation.current,
+      error: "",
+    };
   }
   useEffect(() => {
     stopView.current?.();
     const controller = new AbortController();
     creating.current = controller;
+    const refresh = attempt !== previousAttempt.current;
+    previousAttempt.current = attempt;
+    const saved = session.current.single;
+    if (!refresh && saved?.key === identity) {
+      setSnapshot(saved.snapshot);
+      setJob(
+        saved.snapshot
+          ? {
+              id: saved.snapshot.id,
+              state: saved.snapshot.state,
+              filterKey: saved.filterKey,
+            }
+          : undefined,
+      );
+      lastView.current = saved.snapshot
+        ? { id: saved.snapshot.id, key: saved.filterKey }
+        : undefined;
+      cancellation.current = saved.cancelled;
+      setCancelled(saved.cancelled);
+      setStarting(false);
+      setUpdatingFilters(false);
+      setError(saved.error);
+      return () => controller.abort();
+    }
     setSnapshot(undefined);
     setJob(undefined);
     setError("");
     setStarting(false);
     setUpdatingFilters(false);
     setCancelled(false);
+    cancellation.current = false;
     if (!query) return;
     if (
       query.length < 2 ||
@@ -71,6 +142,7 @@ export function useBookSearch(
         .then((next) => {
           if (controller.signal.aborted) return;
           lastView.current = { id: next.id, key: viewFilterParams(criteria) };
+          remember(next, viewFilterParams(criteria));
           setSnapshot(next);
           setJob({
             id: next.id,
@@ -134,6 +206,7 @@ export function useBookSearch(
     const accept = (next: SearchSnapshot) => {
       if (!controller.signal.aborted) {
         lastView.current = { id: job!.id, key: filterKey };
+        remember(next, filterKey);
         setSnapshot(next);
         setUpdatingFilters(false);
         setJob((current) =>

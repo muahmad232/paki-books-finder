@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiUrl, ApiError, request } from "./transport";
 import type { BookCheck } from "./multiBook";
+import { useSearchSession } from "./SearchSession";
 
 export interface BatchSnapshot {
   id: string;
@@ -10,12 +11,22 @@ export interface BatchSnapshot {
   books: BookCheck[];
 }
 
-export function useBatchSearch(queries: string[], storeIds: string[]) {
-  const [checks, setChecks] = useState<BookCheck[]>(() =>
-    queries.map((query) => ({ query, status: "queued" })),
+export function useBatchSearch(
+  queries: string[],
+  storeIds: string[],
+  generation: number,
+) {
+  const session = useSearchSession();
+  const identity = JSON.stringify([queries, storeIds, generation]);
+  const saved =
+    session.current.batch?.key === identity ? session.current.batch : undefined;
+  const batchRef = useRef(saved?.batch);
+  const [checks, setChecks] = useState<BookCheck[]>(
+    () =>
+      saved?.checks ?? queries.map((query) => ({ query, status: "queued" })),
   );
-  const [stopped, setStopped] = useState(false);
-  const [error, setError] = useState("");
+  const [stopped, setStopped] = useState(saved?.stopped ?? false);
+  const [error, setError] = useState(saved?.error ?? "");
   const stop = useRef<() => void>(() => {});
   const queryKey = JSON.stringify(queries),
     storeKey = storeIds.join(",");
@@ -35,16 +46,22 @@ export function useBatchSearch(queries: string[], storeIds: string[]) {
       if (controller.signal.aborted) return;
       setError(message);
       setChecks((current) =>
-        current.map((check) =>
-          ["queued", "running"].includes(check.status)
-            ? { ...check, status: "failed", error: message }
-            : check,
+        remember(
+          current.map((check) =>
+            ["queued", "running"].includes(check.status)
+              ? { ...check, status: "failed", error: message }
+              : check,
+          ),
+          false,
+          message,
         ),
       );
       cleanup();
     };
     const accept = (batch: BatchSnapshot) => {
       if (controller.signal.aborted) return;
+      batchRef.current = batch;
+      remember(batch.books, false, "");
       setChecks(batch.books);
       setError("");
       failures = 0;
@@ -86,16 +103,28 @@ export function useBatchSearch(queries: string[], storeIds: string[]) {
         );
       }
     }
+    const remembered =
+      session.current.batch?.key === identity
+        ? session.current.batch
+        : undefined;
+    if (remembered?.stopped || remembered?.batch?.state === "completed")
+      return cleanup;
     timer = setTimeout(() => {
-      void request<BatchSnapshot>("/api/v1/batches", {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          queries: JSON.parse(queryKey),
-          ...(storeKey ? { storeIds: storeKey.split(",") } : {}),
-        }),
-      })
+      const pending = remembered?.batch
+        ? request<BatchSnapshot>(
+            `/api/v1/batches/${encodeURIComponent(remembered.batch.id)}`,
+            { signal: controller.signal },
+          )
+        : request<BatchSnapshot>("/api/v1/batches", {
+            method: "POST",
+            signal: controller.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              queries: JSON.parse(queryKey),
+              ...(storeKey ? { storeIds: storeKey.split(",") } : {}),
+            }),
+          });
+      void pending
         .then((batch) => {
           if (controller.signal.aborted) return;
           accept(batch);
@@ -143,16 +172,30 @@ export function useBatchSearch(queries: string[], storeIds: string[]) {
         });
     }, 0);
     return cleanup;
-  }, [queryKey, storeKey]);
+  }, [queryKey, storeKey, generation]);
+  function remember(next: BookCheck[], stopped: boolean, error: string) {
+    session.current.batch = {
+      key: identity,
+      batch: batchRef.current,
+      checks: next,
+      stopped,
+      error,
+    };
+    return next;
+  }
   function cancel() {
     stop.current();
     setStopped(true);
     setError("");
     setChecks((current) =>
-      current.map((check) =>
-        ["queued", "running"].includes(check.status)
-          ? { ...check, status: "cancelled" }
-          : check,
+      remember(
+        current.map((check) =>
+          ["queued", "running"].includes(check.status)
+            ? { ...check, status: "cancelled" }
+            : check,
+        ),
+        true,
+        "",
       ),
     );
   }

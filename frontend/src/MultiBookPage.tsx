@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Plus, X } from "lucide-react";
 import { useCatalog } from "./api";
 import { useBatchSearch } from "./useBatchSearch";
+import { useSearchSession } from "./SearchSession";
 import { BookstoreChooser } from "./BookstoreChooser";
 import { availabilityLabels, priceLabel, safeUrl, sourceLabels } from "./lib";
 import {
@@ -101,11 +102,17 @@ function Bundle({
 function MultiBookResults({
   queries,
   storeIds,
+  generation,
 }: {
   queries: string[];
   storeIds: string[];
+  generation: number;
 }) {
-  const { checks, stopped, error, cancel } = useBatchSearch(queries, storeIds);
+  const { checks, stopped, error, cancel } = useBatchSearch(
+    queries,
+    storeIds,
+    generation,
+  );
   const busy =
     !stopped &&
     checks.some((check) => ["queued", "running"].includes(check.status));
@@ -207,14 +214,25 @@ function MultiBookResults({
 }
 
 export function MultiBookPage({ state }: { state: CatalogState }) {
-  const [books, setBooks] = useState(["", ""]);
-  const [storeIds, setStoreIds] = useState<string[]>([]);
+  const session = useSearchSession();
+  const [books, setBooks] = useState(
+    session.current.multiForm?.books ?? ["", ""],
+  );
+  const [storeIds, setStoreIds] = useState<string[]>(
+    session.current.multiForm?.storeIds ?? [],
+  );
   const [error, setError] = useState("");
-  const [run, setRun] = useState<{
-    id: number;
-    queries: string[];
-    storeIds: string[];
-  }>();
+  const [run, setRun] = useState<
+    | {
+        id: number;
+        queries: string[];
+        storeIds: string[];
+      }
+    | undefined
+  >(session.current.multiForm?.run);
+  useEffect(() => {
+    session.current.multiForm = { books, storeIds, run };
+  }, [books, storeIds, run, session]);
   function submit(event: FormEvent) {
     event.preventDefault();
     const invalid = validateBookList(books);
@@ -320,6 +338,7 @@ export function MultiBookPage({ state }: { state: CatalogState }) {
           key={run.id}
           queries={run.queries}
           storeIds={run.storeIds}
+          generation={run.id}
         />
       )}
     </div>

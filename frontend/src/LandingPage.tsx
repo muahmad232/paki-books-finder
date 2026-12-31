@@ -7,8 +7,7 @@ import {
   LibraryBig,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ReadingWindow } from "./ReadingWindow";
-import "./landing.css";
+import "./landing-editorial.css";
 
 const readingPaths = [
   {
@@ -49,7 +48,9 @@ export function LandingPage() {
         aria-labelledby="landing-title"
       >
         <div className="landing-hero-copy">
-          <p className="eyebrow">For the readers. For the seekers.</p>
+          <p className="eyebrow">
+            <span className="editorial-dot" /> A book search for Pakistan
+          </p>
           <h1 id="landing-title">
             A whole country
             <br />
@@ -58,9 +59,8 @@ export function LandingPage() {
             <em>One place to look.</em>
           </h1>
           <p className="landing-description">
-            Your next story could be on any shelf. KitabKhoj brings the search
-            across Pakistani bookstores together, so you can find where to buy
-            it.
+            Somewhere, a shelf has the book you’re looking for. Search Pakistani
+            bookstores, compare the details, and find your next chapter.
           </p>
           <div className="landing-actions">
             <Link className="button primary" to="/find">
@@ -84,18 +84,44 @@ export function LandingPage() {
               <Check size={13} /> Buy directly from stores
             </span>
           </div>
+          <a className="landing-scroll-link" href="#discover">
+            A little inspiration <ArrowRight size={16} />
+          </a>
         </div>
-        <div className="landing-illustration">
-          <span className="landing-window-label">
-            THE KITABKHOJ READING ROOM
+        <div className="landing-photo-composition">
+          <span className="photo-orbit" aria-hidden="true">
+            ✧
           </span>
-          <ReadingWindow />
-          <p>A little curiosity opens a thousand doors.</p>
+          <figure className="landing-hero-photo">
+            <img
+              src="/images/library-1000.webp"
+              srcSet="/images/library-560.webp 560w, /images/library-1000.webp 1000w"
+              sizes="(max-width: 720px) 90vw, 45vw"
+              width="1000"
+              height="1200"
+              fetchPriority="high"
+              alt="A warmly lit wall of wooden shelves filled with books"
+            />
+            <figcaption>For the love of finding a good book.</figcaption>
+          </figure>
+          <div className="photo-reading-note">
+            <span className="photo-note-icon">
+              <BookOpen size={25} strokeWidth={1.5} />
+            </span>
+            <div>
+              <span className="eyebrow">Your next chapter</span>
+              <p>It starts with a little khoj.</p>
+            </div>
+          </div>
+          <span className="photo-side-label" aria-hidden="true">
+            GOOD BOOKS. NEW POSSIBILITIES.
+          </span>
         </div>
       </section>
 
       <section
         className="landing-shelves section-width"
+        data-reveal
         aria-label="Bookstore directory preview"
       >
         <p className="eyebrow">
@@ -122,6 +148,7 @@ export function LandingPage() {
 
       <section
         className="landing-purpose section-width"
+        data-reveal
         aria-labelledby="purpose-title"
       >
         <div className="landing-section-heading">
@@ -134,8 +161,9 @@ export function LandingPage() {
             </h2>
           </div>
           <p>
-            You know the book. Finding a copy shouldn’t mean starting the same
-            search on every website. That’s where a little khoj comes in.
+            Finding the right book should feel like discovery, not detective
+            work. We bring the shelves together, so you can get back to the good
+            part.
           </p>
         </div>
         <div className="landing-benefits">
@@ -143,7 +171,7 @@ export function LandingPage() {
             <span className="landing-feature-icon">
               <LibraryBig size={25} strokeWidth={1.3} />
             </span>
-            <span className="landing-chapter">I.</span>
+            <span className="landing-chapter">01 / DISCOVER</span>
             <h3>One search, many shelves</h3>
             <p>
               Look for a title, author or ISBN across selected bookstores, with
@@ -154,7 +182,7 @@ export function LandingPage() {
             <span className="landing-feature-icon">
               <BookOpen size={25} strokeWidth={1.3} />
             </span>
-            <span className="landing-chapter">II.</span>
+            <span className="landing-chapter">02 / COMPARE</span>
             <h3>The details that matter</h3>
             <p>
               Compare the price, binding, language and stock information stores
@@ -165,7 +193,7 @@ export function LandingPage() {
             <span className="landing-feature-icon">
               <Compass size={25} strokeWidth={1.3} />
             </span>
-            <span className="landing-chapter">III.</span>
+            <span className="landing-chapter">03 / MAKE IT YOURS</span>
             <h3>A path to the original store</h3>
             <p>
               Follow a listing to its bookstore. Confirm the edition and final
@@ -176,7 +204,50 @@ export function LandingPage() {
       </section>
 
       <section
+        className="landing-stack section-width"
+        data-reveal
+        aria-labelledby="stack-title"
+      >
+        <figure className="stack-photo">
+          <img
+            src="/images/reading-1000.webp"
+            srcSet="/images/reading-560.webp 560w, /images/reading-1000.webp 1000w"
+            sizes="(max-width: 720px) 90vw, 45vw"
+            width="1000"
+            height="760"
+            loading="lazy"
+            decoding="async"
+            alt="Silhouette of a reader enjoying a book outdoors at sunset"
+          />
+          <figcaption>
+            A little less searching. A little more of this.
+          </figcaption>
+        </figure>
+        <div className="stack-copy">
+          <p className="eyebrow">For your growing to-read pile</p>
+          <h2 id="stack-title">
+            Many books.
+            <br />
+            <em>One happy book hunt.</em>
+          </h2>
+          <p>
+            That novel. That recommendation. That book you keep meaning to read.
+            Add your whole list and find bookstores with listings for all of
+            them.
+          </p>
+          <Link className="button primary" to="/multi-book">
+            Find my whole reading list <ArrowRight size={17} />
+          </Link>
+          <span className="stack-footnote">
+            <Check size={15} /> Individual book links. Clear stock information.
+          </span>
+        </div>
+      </section>
+
+      <section
         className="landing-discover section-width"
+        id="discover"
+        data-reveal
         aria-labelledby="discover-title"
       >
         <div className="landing-section-heading">
@@ -198,8 +269,10 @@ export function LandingPage() {
               <div className="path-art" aria-hidden="true">
                 <span className="path-spine" />
                 <span className="path-number">{path.number}</span>
+                <span className="cover-edition">THE READING LIST</span>
                 <BookOpen size={30} strokeWidth={1} />
                 <span className="path-art-title">{path.title}</span>
+                <span className="cover-author">{path.author}</span>
                 <span className="path-flourish">✧</span>
               </div>
               <div className="path-copy">
@@ -219,7 +292,7 @@ export function LandingPage() {
         </p>
       </section>
 
-      <section className="landing-invitation section-width">
+      <section className="landing-invitation section-width" data-reveal>
         <div className="invitation-ornament" aria-hidden="true">
           ✧
         </div>

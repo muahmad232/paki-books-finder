@@ -1,4 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from "react";
+import { flushSync } from "react-dom";
 import {
   ArrowDown,
   ArrowRight,
@@ -16,6 +23,7 @@ import {
 import {
   Link,
   NavLink,
+  Navigate,
   Route,
   Routes,
   useLocation,
@@ -35,6 +43,8 @@ import { LandingPage } from "./LandingPage";
 import { ResultFilters } from "./ResultFilters";
 import { BookstoreChooser } from "./BookstoreChooser";
 import { MultiBookPage } from "./MultiBookPage";
+import { PageMotion } from "./PageMotion";
+import { useSearchSession } from "./SearchSession";
 import { readFilters, offerFormat, formatLabels } from "./filters";
 import type { Offer } from "./types";
 
@@ -56,7 +66,7 @@ function Brand() {
     </Link>
   );
 }
-function Header() {
+function Header({ searchUrl }: { searchUrl: string }) {
   const [open, setOpen] = useState(false);
   const { pathname, search } = useLocation();
   useEffect(() => {
@@ -91,7 +101,7 @@ function Header() {
           Home
         </NavLink>
         <NavLink
-          to="/find"
+          to={searchUrl}
           end
           className={({ isActive }) =>
             isActive || pathname === "/search" ? "active" : ""
@@ -255,14 +265,21 @@ function Home({ state }: { state: CatalogState }) {
             ))}
           </div>
         </div>
-        <div className="hero-art">
-          <ReadingWindow />
+        <div className="hero-art reading-room-art">
+          <img
+            src="/images/library-1000.webp"
+            srcSet="/images/library-560.webp 560w, /images/library-1000.webp 1000w"
+            sizes="(max-width: 640px) 90vw, 40vw"
+            width="1000"
+            height="1200"
+            alt="Warm wooden shelves filled with books"
+          />
           <span className="art-caption">
-            A little Lahore. A lot of possibility.
+            A little curiosity. A world of possibilities.
           </span>
         </div>
       </section>
-      <div className="shelf-note section-width">
+      <div className="shelf-note section-width" data-reveal>
         <span className="tiny-diamond">◆</span>
         <p>Many bookstores. One place to look.</p>
         <span className="shelf-note-detail">
@@ -272,7 +289,7 @@ function Home({ state }: { state: CatalogState }) {
           Explore the bookstores <ArrowRight size={15} />
         </Link>
       </div>
-      <section className="home-stores section-width">
+      <section className="home-stores section-width" data-reveal>
         <p className="eyebrow centered">
           Discover across Pakistani bookshelves
         </p>
@@ -303,7 +320,7 @@ function Home({ state }: { state: CatalogState }) {
           </Link>
         </p>
       </section>
-      <section className="how-section section-width">
+      <section className="how-section section-width" data-reveal>
         <div className="section-intro">
           <p className="eyebrow">Less searching, more reading</p>
           <h2>
@@ -333,7 +350,7 @@ function Home({ state }: { state: CatalogState }) {
           />
         </div>
       </section>
-      <section className="reading-note section-width">
+      <section className="reading-note section-width" data-reveal>
         <div className="note-illustration">
           <BookOpen size={44} strokeWidth={1} />
           <span>✧</span>
@@ -994,18 +1011,100 @@ function PageEffects() {
 }
 export function App() {
   const state = useCatalog();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const transitioning = useRef(false);
+  const session = useSearchSession();
+  if (
+    location.pathname === "/search" &&
+    new URLSearchParams(location.search).get("q")?.trim()
+  ) {
+    session.current.searchUrl = location.pathname + location.search;
+  }
+  const searchUrl = session.current.searchUrl ?? "/find";
+  function transitionLink(event: MouseEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const anchor =
+      event.target instanceof Element ? event.target.closest("a") : null;
+    if (
+      !(anchor instanceof HTMLAnchorElement) ||
+      !anchor.hasAttribute("href") ||
+      anchor.hasAttribute("download") ||
+      (anchor.target && anchor.target !== "_self")
+    )
+      return;
+    const url = new URL(anchor.href);
+    if (
+      ![
+        "/",
+        "/find",
+        "/search",
+        "/multi-book",
+        "/bookstores",
+        "/how-it-works",
+      ].includes(url.pathname)
+    )
+      return;
+    if (
+      url.origin !== window.location.origin ||
+      url.pathname === location.pathname ||
+      url.hash
+    )
+      return;
+    const doc = document as Document & {
+      startViewTransition?: (update: () => void) => { finished: Promise<void> };
+    };
+    if (!doc.startViewTransition || transitioning.current) return;
+    event.preventDefault();
+    transitioning.current = true;
+    document.documentElement.dataset.pageTransition = "true";
+    try {
+      const transition = doc.startViewTransition(() =>
+        flushSync(() => navigate(url.pathname + url.search)),
+      );
+      void transition.finished
+        .catch(() => {})
+        .finally(() => {
+          transitioning.current = false;
+          delete document.documentElement.dataset.pageTransition;
+        });
+    } catch {
+      transitioning.current = false;
+      delete document.documentElement.dataset.pageTransition;
+      navigate(url.pathname + url.search);
+    }
+  }
   return (
-    <div className="site-frame" id="top">
+    <div className="site-frame" id="top" onClickCapture={transitionLink}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <div className="jali-top" aria-hidden="true" />
-      <Header />
-      <main id="main">
+      <Header searchUrl={searchUrl} />
+      <main id="main" tabIndex={-1}>
         <PageEffects />
+        <PageMotion />
         <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/find" element={<Home state={state} />} />
+          <Route
+            path="/find"
+            element={
+              searchUrl !== "/find" ? (
+                <Navigate to={searchUrl} replace />
+              ) : (
+                <Home state={state} />
+              )
+            }
+          />
           <Route path="/search" element={<SearchPage state={state} />} />
           <Route path="/multi-book" element={<MultiBookPage state={state} />} />
           <Route

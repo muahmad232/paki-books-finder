@@ -8,12 +8,16 @@ import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-500.css";
 import "@fontsource/dm-sans/latin-600.css";
 import { App } from "./App";
+import { SearchSessionProvider } from "./SearchSession";
 import "./styles.css";
+import "./reading-room.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter>
-      <App />
+      <SearchSessionProvider>
+        <App />
+      </SearchSessionProvider>
     </BrowserRouter>
   </React.StrictMode>,
 );

@@ -1,6 +1,14 @@
 # KitabKhoj frontend
 
-React + TypeScript + Vite, styled around the Reading Room concept: warm paper, forest green, brass details, locally served fonts and an original Lahore-inspired SVG window. All frontend code, configuration and tests live in this folder.
+React + TypeScript + Vite with an editorial Reading Room design: warm ivory, forest green, generous type, locally served photography and fonts, and original typographic reading-suggestion artwork. All frontend code, configuration and tests live in this folder.
+
+## Visual system and motion
+
+- `landing-editorial.css` styles the photographic landing page and reading-list feature; `reading-room.css` applies the shared readable typography, surfaces, focus rings and controls across search, directory, multi-book and information pages.
+- Responsive WebP photographs are served from `public/images`; the hero has explicit dimensions and high loading priority, and the secondary image is lazy-loaded. [Photo sources and license](public/images/CREDITS.md).
+- Internal route links progressively enhance to the browser View Transitions API. Other browsers get a short intro animation. Query/filter changes do not remount searches, new-tab/external/download links keep their usual behavior, and route navigation focuses the main content.
+- `PageMotion` uses IntersectionObserver for one-time section lifts with fully opaque text. Content is never hidden awaiting JavaScript or a scroll trigger. All nonessential motion is disabled for `prefers-reduced-motion`; no animation library is required.
+- Design research: [Daunt Books](https://dauntbooks.co.uk/) and [Bookshop.org](https://bookshop.org/), interpreted as an original layout rather than copied assets.
 
 ## Local development
 
@@ -16,6 +24,8 @@ Open http://localhost:5173. Run the existing Express backend separately on port 
 The local proxy targets `http://127.0.0.1:4000` explicitly. Keep both dev servers running. A Vite `ECONNREFUSED` error for `/api/v1/stores` means the API is not accepting connections at that address; check `http://127.0.0.1:4000/health/ready` and the backend terminal. Once the API is ready, use **Retry bookstores** in the picker without reloading the page. Failed or stalled requests show an error instead of loading forever (15-second timeout).
 
 ## Pages and behaviour
+
+The app retains the latest single-book snapshot, job ID, cancellation state and filter URL while navigating between pages. **Find a book** and `/find` return to that search when one exists. Multi-book draft rows, selected stores, submitted list and batch results are retained separately. Leaving a page closes its browser stream/polling; returning to running work resumes the existing job/batch rather than posting another search. Completed results render from the retained snapshot. Explicit **Search books**, **Start search**, or **Search this list again** still submits a new search. This is bounded in-memory app-session state, not permanent storage: reloading or closing the app clears it.
 
 - `/`: landing page introducing KitabKhoj, with reading suggestions and links into search.
 - `/find`: reading room, title/author/ISBN search, bookstore selection before the first search, and suggested search links that preserve the selection. Applying or cancelling the picker here does not start a search.
